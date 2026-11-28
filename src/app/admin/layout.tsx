@@ -2,6 +2,10 @@ import React from 'react';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getAuthenticatedAdminServer } from '@/lib/auth-helpers-server';
+import {
+  getMemberPermissions,
+  getRequiredPermissionForAdminPath,
+} from '@/services/permission.service';
 import AdminLayoutClient from './AdminLayoutClient';
 
 export default async function AdminLayout({
@@ -30,8 +34,18 @@ export default async function AdminLayout({
 
   const role = session.membership.role?.toLowerCase() || '';
   const allowedRoles = ['owner', 'admin', 'manager', 'staff'];
-  if (!allowedRoles.includes(role)) {
+  if (!allowedRoles.includes(role) || session.membership.isActive === false) {
     redirect('/admin/unauthorized');
+  }
+
+  const requiredPermission = getRequiredPermissionForAdminPath(pathname);
+  if (requiredPermission) {
+    const effectivePermissions =
+      session.permissions ??
+      getMemberPermissions(session.membership.role, session.membership.allowedAreas);
+    if (!effectivePermissions.includes(requiredPermission)) {
+      redirect('/admin/unauthorized');
+    }
   }
 
   return <AdminLayoutClient session={session}>{children}</AdminLayoutClient>;

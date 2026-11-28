@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServiceSupabaseClient, createEphemeralAuthClient } from './supabase/client';
 import { CustomerProfile, getCustomerProfile, linkOrCreateCustomerAccount } from '../services/customer-account.service';
 import { AdminOrganizationContext, requireOrganizationMember } from '../services/auth.service';
+import {
+  getRequiredPermissionForAdminApiPath,
+  requirePermission,
+} from '../services/permission.service';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from './supabase/types';
 
@@ -270,13 +274,28 @@ export async function getAuthenticatedAdmin(
 
   const supabase = getServiceSupabaseClient(customClient);
 
+  const enforceApiRoutePermission = (context: AdminOrganizationContext): AdminOrganizationContext => {
+    let pathname = '';
+    try {
+      pathname = req.nextUrl?.pathname || (req.url ? new URL(req.url).pathname : '');
+    } catch {
+      pathname = '';
+    }
+    const requiredPermission = getRequiredPermissionForAdminApiPath(pathname, req.method);
+    if (requiredPermission) {
+      requirePermission(context, requiredPermission);
+    }
+    return context;
+  };
+
   // Test environment bypass headers if present in tests
   if (testAdminId && (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST))) {
-    return requireOrganizationMember(supabase, {
+    const context = await requireOrganizationMember(supabase, {
       userId: testAdminId,
       requestedOrgId: requestedOrgId || req.headers.get('x-organization-id') || undefined,
       userEmail: testAdminEmail || 'admin@unwindanddoodle.com',
     });
+    return enforceApiRoutePermission(context);
   }
 
   if (!token && !testAdminId && !extractRefreshToken(req)) {
@@ -308,10 +327,11 @@ export async function getAuthenticatedAdmin(
   }
 
   // Resolve membership and organization context
-  return requireOrganizationMember(supabase, {
+  const context = await requireOrganizationMember(supabase, {
     userId: user.id,
     requestedOrgId: requestedOrgId || req.headers.get('x-organization-id') || undefined,
     userEmail: user.email,
     userMetadata: user.user_metadata,
   });
+  return enforceApiRoutePermission(context);
 }

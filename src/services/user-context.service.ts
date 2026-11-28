@@ -3,8 +3,8 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../lib/supabase/types';
 import { getServiceSupabaseClient } from '../lib/supabase/client';
 import { extractAuthToken, extractRefreshToken, refreshSupabaseSession } from '../lib/auth-helpers';
-import { Role, Permission } from '../types/admin-team';
-import { getRolePermissions } from './permission.service';
+import { Role, Permission, AdminPermissionArea } from '../types/admin-team';
+import { getMemberPermissions, getMemberAreas } from './permission.service';
 import { CustomerProfile, getCustomerProfile, linkOrCreateCustomerAccount } from './customer-account.service';
 
 export interface AuthenticatedUserBase {
@@ -98,11 +98,11 @@ export async function getAuthenticatedUserContext(
   if (testAdminId && (process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST))) {
     const { data: member } = await supabase
       .from('organization_members')
-      .select('id, organization_id, user_id, role')
+      .select('id, organization_id, user_id, role, allowed_areas, is_active')
       .eq('user_id', testAdminId)
       .maybeSingle();
 
-    if (member) {
+    if (member && (member as any).is_active !== false) {
       const { data: org } = await supabase
         .from('organizations')
         .select('id, name, slug')
@@ -110,6 +110,7 @@ export async function getAuthenticatedUserContext(
         .maybeSingle();
 
       const role = (member.role || 'staff') as Role;
+      const allowedAreas = (member as any).allowed_areas as AdminPermissionArea[] | null | undefined;
       return {
         authenticated: true,
         user: {
@@ -128,7 +129,7 @@ export async function getAuthenticatedUserContext(
           userId: member.user_id,
           role,
         },
-        permissions: getRolePermissions(role),
+        permissions: getMemberPermissions(role, allowedAreas),
         customer: null,
       };
     }
@@ -215,11 +216,11 @@ export async function getAuthenticatedUserContext(
     // 3. Check for Organization Membership (Merchant/Admin context)
     const { data: members, error: memberError } = await supabase
       .from('organization_members')
-      .select('id, organization_id, user_id, role')
+      .select('id, organization_id, user_id, role, allowed_areas, is_active')
       .eq('user_id', authUser.id)
       .limit(1);
 
-    if (!memberError && members && members.length > 0) {
+    if (!memberError && members && members.length > 0 && (members[0] as any).is_active !== false) {
       const member = members[0];
       const { data: org } = await supabase
         .from('organizations')
@@ -228,6 +229,7 @@ export async function getAuthenticatedUserContext(
         .maybeSingle();
 
       const role = (member.role || 'staff') as Role;
+      const allowedAreas = (member as any).allowed_areas as AdminPermissionArea[] | null | undefined;
       return {
         authenticated: true,
         user: userSummary,
@@ -243,7 +245,7 @@ export async function getAuthenticatedUserContext(
           userId: member.user_id,
           role,
         },
-        permissions: getRolePermissions(role),
+        permissions: getMemberPermissions(role, allowedAreas),
         customer: null,
         refreshedSession,
       };

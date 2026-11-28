@@ -45,12 +45,13 @@ export async function POST(req: NextRequest) {
     // Check organization membership
     const { data: members } = await supabase
       .from('organization_members')
-      .select('id, organization_id, user_id, role')
+      .select('id, organization_id, user_id, role, is_active')
       .eq('user_id', user.id)
       .limit(1);
 
     const isOrgMember = members && members.length > 0;
-    const member = isOrgMember ? members[0] : null;
+    const member = isOrgMember ? (members[0] as any) : null;
+    const isDisabledMember = Boolean(member && member.is_active === false);
 
     // 3. Handle Admin Explicit Intent
     if (intent === 'admin') {
@@ -60,6 +61,17 @@ export async function POST(req: NextRequest) {
             success: false,
             error:
               'Access Denied: Your account is authenticated, but you are not registered as an administrator or team member in this organization.',
+            code: 'FORBIDDEN',
+          },
+          { status: 403 }
+        );
+      }
+
+      if (isDisabledMember) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'This staff account has been disabled. Please contact the store owner.',
             code: 'FORBIDDEN',
           },
           { status: 403 }
@@ -93,7 +105,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Handle Customer or Auto Intent
-    if (isOrgMember && intent === 'auto') {
+    if (isOrgMember && !isDisabledMember && intent === 'auto') {
       // User is an existing admin/merchant logging in via generic flow
       const response = NextResponse.json({
         success: true,

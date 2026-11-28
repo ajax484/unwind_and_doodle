@@ -5,19 +5,29 @@ import {
   hasPermission,
   requirePermission,
   getRolePermissions,
+  getMemberAreas,
+  getMemberPermissions,
+  hasAreaAccess,
+  requireAreaAccess,
+  getRequiredPermissionForAdminPath,
+  getRequiredPermissionForAdminApiPath,
 } from '@/services/permission.service';
 import {
   listTeamMembers,
   listTeamInvitations,
+  createStaffMember,
   createTeamInvitation,
   resendTeamInvitation,
   cancelTeamInvitation,
   getInvitationByToken,
   acceptTeamInvitation,
   updateMemberRole,
+  updateTeamMember,
   removeTeamMember,
 } from '@/services/team.service';
-import { AdminOrganizationContext } from '@/services/auth.service';
+import { AdminOrganizationContext, requireOrganizationMember } from '@/services/auth.service';
+import { getAuthenticatedAdmin } from '@/lib/auth-helpers';
+import { NextRequest } from 'next/server';
 import { AcceptInvitationBodySchema } from '@/types/admin-team';
 
 describe('Teams & Permissions System', () => {
@@ -383,6 +393,199 @@ describe('Teams & Permissions System', () => {
 
       const empty = AcceptInvitationBodySchema.safeParse({});
       expect(empty.success).toBe(true);
+    });
+  });
+
+  describe('5. Granular Per-Area Staff RBAC (ADM-RBAC-1)', () => {
+    it('scopes staff permissions strictly to assigned allowedAreas', () => {
+      const ordersAndReviewsStaff: AdminOrganizationContext = {
+        ...staffContext,
+        membership: {
+          ...staffContext.membership,
+          allowedAreas: ['orders', 'reviews'],
+          isActive: true,
+        },
+      };
+
+      expect(hasAreaAccess(ordersAndReviewsStaff, 'orders')).toBe(true);
+      expect(hasAreaAccess(ordersAndReviewsStaff, 'reviews')).toBe(true);
+      expect(hasPermission(ordersAndReviewsStaff, 'orders.manage')).toBe(true);
+      expect(hasPermission(ordersAndReviewsStaff, 'reviews.manage')).toBe(true);
+
+      // Denied areas
+      expect(hasAreaAccess(ordersAndReviewsStaff, 'products')).toBe(false);
+      expect(hasAreaAccess(ordersAndReviewsStaff, 'email')).toBe(false);
+      expect(hasAreaAccess(ordersAndReviewsStaff, 'delivery_fees')).toBe(false);
+      expect(hasAreaAccess(ordersAndReviewsStaff, 'settings')).toBe(false);
+      expect(hasAreaAccess(ordersAndReviewsStaff, 'reports')).toBe(false);
+      expect(hasPermission(ordersAndReviewsStaff, 'products.manage')).toBe(false);
+      expect(() => requireAreaAccess(ordersAndReviewsStaff, 'delivery_fees')).toThrow('Forbidden');
+    });
+
+    it('owners always retain all areas and permissions even if allowedAreas is passed', () => {
+      expect(getMemberAreas('owner', ['orders'])).toEqual([
+        'orders',
+        'products',
+        'reviews',
+        'email',
+        'delivery_fees',
+        'settings',
+        'reports',
+      ]);
+      expect(getMemberPermissions('owner', [])).toContain('organization.manage');
+    });
+
+    it('denies all permissions and rejects auth for disabled staff accounts', async () => {
+      const disabledStaff: AdminOrganizationContext = {
+        ...staffContext,
+        membership: {
+          ...staffContext.membership,
+          allowedAreas: ['orders', 'products'],
+          isActive: false,
+        },
+      };
+
+      expect(hasPermission(disabledStaff, 'orders.read')).toBe(false);
+      expect(hasAreaAccess(disabledStaff, 'orders')).toBe(false);
+
+      // Mark staff disabled in mock DB
+      const staffRow = mockSupabase._store.organization_members.find(
+        (m: any) => m.user_id === STAFF_USER_ID
+      );
+      staffRow.is_active = false;
+
+      await expect(
+        requireOrganizationMember(mockSupabase as any, { userId: STAFF_USER_ID })
+      ).rejects.toThrow('Forbidden: This staff account has been disabled');
+    });
+
+    it('allows owner to create a staff account directly with area permissions and records audit log', async () => {
+      (mockSupabase as any).auth = {
+        admin: {
+          createUser: vi.fn().mockResolvedValue({
+            data: { user: { id: 'usr-direct-staff-901', email: 'ada@unwindanddoodle.com' } },
+            error: null,
+          }),
+        },
+      };
+
+      const created = await createStaffMember(mockSupabase as any, ownerContext, {
+        fullName: 'Ada Okafor',
+        email: 'ada@unwindanddoodle.com',
+        password: 'StrongPassword123!',
+        role: 'staff',
+        allowedAreas: ['orders', 'delivery_fees'],
+      });
+
+      expect(created.user.email).toBe('ada@unwindanddoodle.com');
+      expect(created.user.fullName).toBe('Ada Okafor');
+      expect(created.effectiveAreas).toEqual(['orders', 'delivery_fees']);
+      expect(created.isActive).toBe(true);
+
+      const auditEntry = mockSupabase._store.audit_logs.find(
+        (l: any) => l.entity_type === 'organization_member' && l.entity_id === created.id
+      );
+      expect(auditEntry).toBeDefined();
+      expect(auditEntry.actor_id).toBe(OWNER_USER_ID);
+      expect(auditEntry.after_data.allowedAreas).toEqual(['orders', 'delivery_fees']);
+    });
+
+    it('supports updating member area permissions and disabling/re-enabling with audit logs', async () => {
+      const staffMember = (await listTeamMembers(mockSupabase as any, ORG_A_ID)).find(
+        (m) => m.role === 'staff'
+      )!;
+
+      // Update area permissions
+      const scoped = await updateTeamMember(mockSupabase as any, ownerContext, staffMember.id, {
+        allowedAreas: ['reviews', 'email'],
+      });
+      expect(scoped.effectiveAreas).toEqual(['reviews', 'email']);
+
+      // Disable staff
+      const disabled = await updateTeamMember(mockSupabase as any, ownerContext, staffMember.id, {
+        isActive: false,
+      });
+      expect(disabled.isActive).toBe(false);
+      expect(disabled.disabledAt).toBeTruthy();
+
+      // Re-enable staff
+      const reenabled = await updateTeamMember(mockSupabase as any, ownerContext, staffMember.id, {
+        isActive: true,
+      });
+      expect(reenabled.isActive).toBe(true);
+      expect(reenabled.disabledAt).toBeNull();
+
+      // Owners cannot be disabled
+      const ownerMember = (await listTeamMembers(mockSupabase as any, ORG_A_ID)).find(
+        (m) => m.role === 'owner'
+      )!;
+      await expect(
+        updateTeamMember(mockSupabase as any, ownerContext, ownerMember.id, { isActive: false })
+      ).rejects.toThrow('Forbidden');
+    });
+
+    it('carries assigned allowedAreas from invitation to accepted membership', async () => {
+      const inv = await createTeamInvitation(mockSupabase as any, ownerContext, {
+        email: 'scoped@unwindanddoodle.com',
+        role: 'staff',
+        displayName: 'Scoped User',
+        allowedAreas: ['reviews', 'reports'],
+      });
+
+      expect(inv.allowedAreas).toEqual(['reviews', 'reports']);
+
+      const rawInv = mockSupabase._store.organization_invitations.find((i: any) => i.id === inv.id);
+      const acceptResult = await acceptTeamInvitation(
+        mockSupabase as any,
+        { id: 'usr-scoped-707', email: 'scoped@unwindanddoodle.com' },
+        rawInv.token
+      );
+      expect(acceptResult.success).toBe(true);
+
+      const members = await listTeamMembers(mockSupabase as any, ORG_A_ID);
+      const joined = members.find((m) => m.userId === 'usr-scoped-707')!;
+      expect(joined.effectiveAreas).toEqual(['reviews', 'reports']);
+      expect(joined.user.fullName).toBe('Scoped User');
+    });
+
+    it('maps admin UI and API routes to the correct area permissions and enforces them in getAuthenticatedAdmin', async () => {
+      expect(getRequiredPermissionForAdminPath('/admin/orders')).toBe('orders.read');
+      expect(getRequiredPermissionForAdminPath('/admin/products')).toBe('products.read');
+      expect(getRequiredPermissionForAdminPath('/admin/reviews')).toBe('reviews.read');
+      expect(getRequiredPermissionForAdminPath('/admin/marketing/campaigns')).toBe('email.read');
+      expect(getRequiredPermissionForAdminPath('/admin/settings/delivery')).toBe('delivery_fees.read');
+      expect(getRequiredPermissionForAdminPath('/admin/settings/payments')).toBe('settings.read');
+      expect(getRequiredPermissionForAdminPath('/admin/analytics')).toBe('reports.read');
+
+      expect(getRequiredPermissionForAdminApiPath('/api/admin/orders', 'POST')).toBe('orders.manage');
+      expect(getRequiredPermissionForAdminApiPath('/api/admin/products', 'GET')).toBe('products.read');
+      expect(getRequiredPermissionForAdminApiPath('/api/admin/reviews/123/moderate', 'POST')).toBe('reviews.manage');
+      expect(getRequiredPermissionForAdminApiPath('/api/admin/settings/email', 'PATCH')).toBe('email.manage');
+      expect(getRequiredPermissionForAdminApiPath('/api/admin/settings/delivery-zones', 'POST')).toBe('delivery_fees.manage');
+      expect(getRequiredPermissionForAdminApiPath('/api/admin/settings/homepage', 'PATCH')).toBe('settings.manage');
+      expect(getRequiredPermissionForAdminApiPath('/api/admin/analytics', 'GET')).toBe('reports.read');
+
+      // Restrict staff user to orders only
+      const staffRow = mockSupabase._store.organization_members.find(
+        (m: any) => m.user_id === STAFF_USER_ID
+      );
+      staffRow.allowed_areas = ['orders'];
+      staffRow.is_active = true;
+
+      const allowedReq = new NextRequest('http://localhost:3000/api/admin/orders', {
+        method: 'GET',
+        headers: { 'x-admin-user-id': STAFF_USER_ID },
+      });
+      const ctx = await getAuthenticatedAdmin(allowedReq, undefined, mockSupabase as any);
+      expect(ctx.membership.allowedAreas).toEqual(['orders']);
+
+      const deniedReq = new NextRequest('http://localhost:3000/api/admin/settings/delivery-zones', {
+        method: 'POST',
+        headers: { 'x-admin-user-id': STAFF_USER_ID },
+      });
+      await expect(
+        getAuthenticatedAdmin(deniedReq, undefined, mockSupabase as any)
+      ).rejects.toThrow('Forbidden: Insufficient privileges');
     });
   });
 });

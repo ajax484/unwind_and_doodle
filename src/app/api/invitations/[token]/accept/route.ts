@@ -48,7 +48,7 @@ export async function POST(
     }
 
     // 2. Check if a password was provided in the request body for direct account creation / sign-in
-    let parsedBody: { password?: string; fullName?: string } = {};
+    let parsedBody: { password?: string; fullName?: string; mode?: 'signup' | 'signin' | 'auto' } = {};
     try {
       const rawJson = await req.json();
       const parseResult = AcceptInvitationBodySchema.safeParse(rawJson);
@@ -69,6 +69,7 @@ export async function POST(
 
     const password = parsedBody.password?.trim();
     const fullName = parsedBody.fullName?.trim() || 'Team Member';
+    const mode = parsedBody.mode || 'auto';
 
     let currentUser: { id: string; email?: string; user_metadata?: Record<string, any> } | null = null;
     let sessionToken: string | null = null;
@@ -77,13 +78,22 @@ export async function POST(
     if (password) {
       const authClient = createEphemeralAuthClient(supabase);
 
-      // Try to sign in first (in case the auth user already exists)
-      const { data: signInData, error: signInError } = await authClient.auth.signInWithPassword({
-        email: invitation.email,
-        password,
-      });
+      if (mode === 'signin') {
+        const { data: signInData, error: signInError } = await authClient.auth.signInWithPassword({
+          email: invitation.email,
+          password,
+        });
 
-      if (!signInError && signInData?.user && signInData?.session) {
+        if (signInError || !signInData?.user || !signInData?.session) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: 'Invalid email or password. Please check your password and try again.',
+            },
+            { status: 401 }
+          );
+        }
+
         currentUser = {
           id: signInData.user.id,
           email: signInData.user.email,
@@ -92,68 +102,132 @@ export async function POST(
         sessionToken = signInData.session.access_token;
         refreshToken = signInData.session.refresh_token || null;
       } else {
-        // Create user directly via admin API (auto-confirmed)
-        let createdUserId: string | null = null;
-
-        if (supabase.auth.admin && typeof supabase.auth.admin.createUser === 'function') {
-          const { data: createData, error: createError } = await supabase.auth.admin.createUser({
-            email: invitation.email,
-            password,
-            email_confirm: true,
-            user_metadata: { full_name: fullName },
-          });
-
-          if (!createError && createData?.user) {
-            createdUserId = createData.user.id;
-          }
-        }
-
-        // Fallback to standard signUp if admin API is not available in mock/test
-        if (!createdUserId) {
-          const { data: signUpData, error: signUpError } = await authClient.auth.signUp({
-            email: invitation.email,
-            password,
-            options: {
-              data: { full_name: fullName },
-            },
-          });
-
-          if (signUpError && !signUpError.message.includes('already registered')) {
-            return NextResponse.json(
-              { success: false, error: signUpError.message || 'Failed to create user account' },
-              { status: 400 }
-            );
-          }
-
-          if (signUpData?.user) {
-            createdUserId = signUpData.user.id;
-          }
-          if (signUpData?.session) {
-            sessionToken = signUpData.session.access_token;
-            refreshToken = signUpData.session.refresh_token;
-          }
-        }
-
-        // Now sign in to get active session
-        const { data: authData, error: authError } = await authClient.auth.signInWithPassword({
+        // Try signing in first in case the user already has an account with this password
+        const { data: signInData, error: signInError } = await authClient.auth.signInWithPassword({
           email: invitation.email,
           password,
         });
 
-        if (authError || !authData?.user || !authData?.session) {
-          return NextResponse.json(
-            { success: false, error: authError?.message || 'Authentication failed' },
-            { status: 401 }
-          );
-        }
+        if (!signInError && signInData?.user && signInData?.session) {
+          currentUser = {
+            id: signInData.user.id,
+            email: signInData.user.email,
+            user_metadata: signInData.user.user_metadata,
+          };
+          sessionToken = signInData.session.access_token;
+          refreshToken = signInData.session.refresh_token || null;
+        } else {
+          // Create user directly via admin API (auto-confirmed)
+          let createdUserId: string | null = null;
+          let accountAlreadyExists = false;
 
-        currentUser = {
-          id: authData.user.id,
-          email: authData.user.email,
-          user_metadata: authData.user.user_metadata,
-        };
-        sessionToken = authData.session.access_token;
-        refreshToken = authData.session.refresh_token;
+          if (supabase.auth.admin && typeof supabase.auth.admin.createUser === 'function') {
+            const { data: createData, error: createError } = await supabase.auth.admin.createUser({
+              email: invitation.email,
+              password,
+              email_confirm: true,
+              user_metadata: { full_name: fullName },
+            });
+
+            if (!createError && createData?.user) {
+              createdUserId = createData.user.id;
+            } else if (createError) {
+              const errMsg = createError.message?.toLowerCase() || '';
+              if (
+                errMsg.includes('already been registered') ||
+                errMsg.includes('already registered') ||
+                errMsg.includes('already exists') ||
+                errMsg.includes('email_exists')
+              ) {
+                accountAlreadyExists = true;
+              } else {
+                return NextResponse.json(
+                  { success: false, error: createError.message || 'Failed to create user account' },
+                  { status: 400 }
+                );
+              }
+            }
+          }
+
+          if (accountAlreadyExists) {
+            return NextResponse.json(
+              {
+                success: false,
+                error:
+                  'An account with this email already exists. Please switch to "Sign In" and enter your existing password.',
+                code: 'ACCOUNT_EXISTS',
+              },
+              { status: 409 }
+            );
+          }
+
+          // Fallback to standard signUp if admin API is not available in mock/test
+          if (!createdUserId) {
+            const { data: signUpData, error: signUpError } = await authClient.auth.signUp({
+              email: invitation.email,
+              password,
+              options: {
+                data: { full_name: fullName },
+              },
+            });
+
+            if (signUpError) {
+              const errMsg = signUpError.message?.toLowerCase() || '';
+              if (errMsg.includes('already registered') || errMsg.includes('already exists')) {
+                return NextResponse.json(
+                  {
+                    success: false,
+                    error:
+                      'An account with this email already exists. Please switch to "Sign In" and enter your existing password.',
+                    code: 'ACCOUNT_EXISTS',
+                  },
+                  { status: 409 }
+                );
+              }
+              return NextResponse.json(
+                { success: false, error: signUpError.message || 'Failed to create user account' },
+                { status: 400 }
+              );
+            }
+
+            if (signUpData?.user) {
+              createdUserId = signUpData.user.id;
+            }
+            if (signUpData?.session) {
+              sessionToken = signUpData.session.access_token;
+              refreshToken = signUpData.session.refresh_token;
+            }
+          }
+
+          // Now sign in to get active session (if signUp didn't already provide one)
+          if (!sessionToken || !createdUserId) {
+            const { data: authData, error: authError } = await authClient.auth.signInWithPassword({
+              email: invitation.email,
+              password,
+            });
+
+            if (authError || !authData?.user || !authData?.session) {
+              return NextResponse.json(
+                { success: false, error: authError?.message || 'Authentication failed' },
+                { status: 401 }
+              );
+            }
+
+            currentUser = {
+              id: authData.user.id,
+              email: authData.user.email,
+              user_metadata: authData.user.user_metadata,
+            };
+            sessionToken = authData.session.access_token;
+            refreshToken = authData.session.refresh_token;
+          } else {
+            currentUser = {
+              id: createdUserId,
+              email: invitation.email,
+              user_metadata: { full_name: fullName },
+            };
+          }
+        }
       }
     } else {
       // 3. Authenticate via existing session token or test headers

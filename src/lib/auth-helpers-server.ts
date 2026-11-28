@@ -1,7 +1,8 @@
 import { cookies, headers } from 'next/headers';
 import { getServiceSupabaseClient, createEphemeralAuthClient } from './supabase/client';
 import { requireOrganizationMember, AdminOrganizationContext } from '../services/auth.service';
-import { getRolePermissions } from '../services/permission.service';
+import { getMemberPermissions, getMemberAreas } from '../services/permission.service';
+import { AdminPermissionArea } from '../types/admin-team';
 
 export interface AdminServerSession {
   user: {
@@ -16,6 +17,8 @@ export interface AdminServerSession {
   membership: {
     id: string;
     role: string;
+    allowedAreas?: AdminPermissionArea[];
+    isActive?: boolean;
   };
   permissions?: string[];
 }
@@ -170,8 +173,16 @@ export async function getAuthenticatedAdminServer(): Promise<AdminServerSession 
       membership: {
         id: adminContext.membership.id,
         role: adminContext.membership.role,
+        allowedAreas: getMemberAreas(
+          adminContext.membership.role,
+          adminContext.membership.allowedAreas
+        ),
+        isActive: adminContext.membership.isActive !== false,
       },
-      permissions: getRolePermissions(adminContext.membership.role),
+      permissions: getMemberPermissions(
+        adminContext.membership.role,
+        adminContext.membership.allowedAreas
+      ),
     };
   } catch (err) {
     console.warn('[getAuthenticatedAdminServer] Authentication failed:', err instanceof Error ? err.message : err);

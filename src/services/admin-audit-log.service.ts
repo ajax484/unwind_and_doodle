@@ -67,43 +67,59 @@ async function resolveActors(
     return actorMap;
   }
 
-  // 1. Try to find customer records linked to user_ids for name and email
-  const { data: customers } = await supabase
-    .from('customers')
-    .select('user_id, email, first_name, last_name')
+  // 1. Try to find organization_members records first (includes directly created staff names & emails)
+  const { data: orgMembers } = await supabase
+    .from('organization_members')
+    .select('user_id, role, display_name, email')
     .in('user_id', uniqueIds);
 
-  if (customers) {
-    for (const c of customers) {
-      if (c.user_id) {
-        const fullName = [c.first_name, c.last_name].filter(Boolean).join(' ');
-        actorMap.set(c.user_id, {
-          id: c.user_id,
+  if (orgMembers) {
+    for (const m of orgMembers as any[]) {
+      if (m.user_id && (m.display_name || m.email)) {
+        actorMap.set(m.user_id, {
+          id: m.user_id,
           type: 'admin',
-          displayName: fullName || c.email || `Admin (${c.user_id.slice(0, 8)})`,
-          email: c.email || undefined,
+          displayName:
+            m.display_name || m.email || `${m.role ? m.role.charAt(0).toUpperCase() + m.role.slice(1) : 'Admin'} (${m.user_id.slice(0, 8)})`,
+          email: m.email || undefined,
         });
       }
     }
   }
 
-  // 2. For any actor IDs still unresolved, check organization_members
-  const unresolved = uniqueIds.filter((id) => !actorMap.has(id));
-  if (unresolved.length > 0) {
-    const { data: members } = await supabase
-      .from('organization_members')
-      .select('user_id, role')
-      .in('user_id', unresolved);
+  // 2. For any actor IDs still unresolved, check customer records linked to user_ids
+  const unresolvedAfterMembers = uniqueIds.filter((id) => !actorMap.has(id));
+  if (unresolvedAfterMembers.length > 0) {
+    const { data: customers } = await supabase
+      .from('customers')
+      .select('user_id, email, first_name, last_name')
+      .in('user_id', unresolvedAfterMembers);
 
-    if (members) {
-      for (const m of members) {
-        if (!actorMap.has(m.user_id)) {
-          actorMap.set(m.user_id, {
-            id: m.user_id,
+    if (customers) {
+      for (const c of customers) {
+        if (c.user_id) {
+          const fullName = [c.first_name, c.last_name].filter(Boolean).join(' ');
+          actorMap.set(c.user_id, {
+            id: c.user_id,
             type: 'admin',
-            displayName: `${m.role ? m.role.charAt(0).toUpperCase() + m.role.slice(1) : 'Admin'} (${m.user_id.slice(0, 8)})`,
+            displayName: fullName || c.email || `Admin (${c.user_id.slice(0, 8)})`,
+            email: c.email || undefined,
           });
         }
+      }
+    }
+  }
+
+  // 3. For any actor IDs still unresolved, fallback to organization_members role label
+  const unresolved = uniqueIds.filter((id) => !actorMap.has(id));
+  if (unresolved.length > 0 && orgMembers) {
+    for (const m of orgMembers as any[]) {
+      if (m.user_id && !actorMap.has(m.user_id)) {
+        actorMap.set(m.user_id, {
+          id: m.user_id,
+          type: 'admin',
+          displayName: `${m.role ? m.role.charAt(0).toUpperCase() + m.role.slice(1) : 'Admin'} (${m.user_id.slice(0, 8)})`,
+        });
       }
     }
   }

@@ -3,19 +3,28 @@ import crypto from 'crypto';
 import { Database } from '../lib/supabase/types';
 import { getConfig } from '../lib/config';
 import { AdminOrganizationContext, recordAdminAuditLog } from './auth.service';
-import { requirePermission } from './permission.service';
+import {
+  requirePermission,
+  getMemberAreas,
+  normalizeAllowedAreas,
+} from './permission.service';
 import { dispatchTransactionalEmail } from './notification.service';
 import {
   Role,
+  AdminPermissionArea,
   TeamMember,
   TeamInvitation,
   InviteTeamMemberInput,
   InviteTeamMemberSchema,
+  CreateStaffMemberInput,
+  CreateStaffMemberSchema,
+  UpdateMemberRoleInput,
+  UpdateMemberRoleSchema,
   PublicInvitationDetail,
 } from '../types/admin-team';
 
 /**
- * Lists all active members of an organization.
+ * Lists all members (active and disabled) of an organization.
  */
 export async function listTeamMembers(
   supabase: SupabaseClient<Database>,
@@ -23,7 +32,9 @@ export async function listTeamMembers(
 ): Promise<TeamMember[]> {
   const { data: members, error } = await supabase
     .from('organization_members')
-    .select('id, organization_id, user_id, role, created_at')
+    .select(
+      'id, organization_id, user_id, role, allowed_areas, is_active, disabled_at, display_name, email, created_at'
+    )
     .eq('organization_id', organizationId)
     .order('created_at', { ascending: true });
 
@@ -35,10 +46,8 @@ export async function listTeamMembers(
     return [];
   }
 
-  // Fetch user profiles/emails from auth.users (via admin client or customer records fallback)
   const userIds = members.map((m) => m.user_id);
 
-  // Try to lookup customer records for display names / emails
   const { data: customers } = await supabase
     .from('customers')
     .select('user_id, email, first_name, last_name')
@@ -57,18 +66,28 @@ export async function listTeamMembers(
     }
   }
 
-  return members.map((m) => {
+  return members.map((m: any) => {
     const cust = customerMap.get(m.user_id);
+    const role = (m.role || 'staff') as Role;
+    const allowedAreas = normalizeAllowedAreas(m.allowed_areas);
+    const email =
+      m.email || cust?.email || `user_${m.user_id.substring(0, 8)}@store.internal`;
+    const fullName = m.display_name || cust?.fullName || undefined;
+
     return {
       id: m.id,
       organizationId: m.organization_id,
       userId: m.user_id,
-      role: (m.role || 'staff') as Role,
+      role,
+      allowedAreas,
+      effectiveAreas: getMemberAreas(role, allowedAreas),
+      isActive: m.is_active !== false,
+      disabledAt: m.disabled_at || null,
       createdAt: m.created_at,
       user: {
         id: m.user_id,
-        email: cust?.email || `user_${m.user_id.substring(0, 8)}@store.internal`,
-        fullName: cust?.fullName,
+        email,
+        fullName,
       },
     };
   });
@@ -83,7 +102,9 @@ export async function listTeamInvitations(
 ): Promise<TeamInvitation[]> {
   const { data: invitations, error } = await supabase
     .from('organization_invitations')
-    .select('id, organization_id, email, role, expires_at, accepted_at, invited_by, created_at')
+    .select(
+      'id, organization_id, email, role, allowed_areas, display_name, expires_at, accepted_at, invited_by, created_at'
+    )
     .eq('organization_id', organizationId)
     .is('accepted_at', null)
     .gt('expires_at', new Date().toISOString())
@@ -93,16 +114,132 @@ export async function listTeamInvitations(
     throw new Error(`Failed to list team invitations: ${error.message}`);
   }
 
-  return (invitations || []).map((inv) => ({
+  return (invitations || []).map((inv: any) => ({
     id: inv.id,
     organizationId: inv.organization_id,
     email: inv.email,
     role: (inv.role || 'staff') as Role,
+    allowedAreas: normalizeAllowedAreas(inv.allowed_areas),
+    displayName: inv.display_name || null,
     expiresAt: inv.expires_at,
     acceptedAt: inv.accepted_at,
     invitedBy: inv.invited_by,
     createdAt: inv.created_at,
   }));
+}
+
+/**
+ * Creates a staff account directly (Supabase Auth user + organization_members row)
+ * with assigned role and per-area permissions.
+ */
+export async function createStaffMember(
+  supabase: SupabaseClient<Database>,
+  context: AdminOrganizationContext,
+  rawInput: CreateStaffMemberInput
+): Promise<TeamMember> {
+  requirePermission(context, 'team.manage');
+
+  const input = CreateStaffMemberSchema.parse(rawInput);
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const displayName = input.fullName.trim();
+  const normalizedAreas =
+    input.allowedAreas !== undefined
+      ? normalizeAllowedAreas(input.allowedAreas)
+      : null;
+
+  // Check if this email is already a member
+  const members = await listTeamMembers(supabase, context.organization.id);
+  const existingMember = members.find(
+    (m) => m.user.email.toLowerCase() === normalizedEmail
+  );
+  if (existingMember) {
+    throw new Error(
+      `Invalid staff account: User '${normalizedEmail}' is already a member of this organization`
+    );
+  }
+
+  // Create Auth user via Supabase Admin API
+  const adminAuth = (supabase as any)?.auth?.admin;
+  if (!adminAuth || typeof adminAuth.createUser !== 'function') {
+    throw new Error('Supabase Auth admin API is unavailable for direct staff creation');
+  }
+
+  const { data: createdAuth, error: authError } = await adminAuth.createUser({
+    email: normalizedEmail,
+    password: input.password,
+    email_confirm: true,
+    user_metadata: {
+      full_name: displayName,
+      role: input.role,
+    },
+  });
+
+  if (authError || !createdAuth?.user?.id) {
+    throw new Error(
+      `Failed to create staff auth account: ${authError?.message || 'Auth user creation failed'}`
+    );
+  }
+
+  const userId = createdAuth.user.id;
+
+  const { data: newMember, error: memberError } = await supabase
+    .from('organization_members')
+    .insert({
+      organization_id: context.organization.id,
+      user_id: userId,
+      role: input.role,
+      allowed_areas: normalizedAreas,
+      is_active: true,
+      display_name: displayName,
+      email: normalizedEmail,
+    })
+    .select(
+      'id, organization_id, user_id, role, allowed_areas, is_active, disabled_at, display_name, email, created_at'
+    )
+    .single();
+
+  if (memberError || !newMember) {
+    throw new Error(
+      `Failed to create staff membership: ${memberError?.message || 'Database insert failed'}`
+    );
+  }
+
+  const role = (newMember.role || input.role) as Role;
+  const effectiveAreas = getMemberAreas(role, normalizedAreas);
+
+  await recordAdminAuditLog(supabase, {
+    organizationId: context.organization.id,
+    actorId: context.user.id,
+    action: 'create',
+    entityType: 'organization_member',
+    entityId: newMember.id,
+    afterData: {
+      email: normalizedEmail,
+      displayName,
+      role,
+      allowedAreas: normalizedAreas,
+      effectiveAreas,
+      isActive: true,
+      createdDirectly: true,
+    },
+  });
+
+  return {
+    id: newMember.id,
+    organizationId: newMember.organization_id,
+    userId: newMember.user_id,
+    role,
+    allowedAreas: normalizedAreas,
+    effectiveAreas,
+    isActive: true,
+    disabledAt: null,
+    createdAt: newMember.created_at,
+    user: {
+      id: newMember.user_id,
+      email: normalizedEmail,
+      fullName: displayName,
+    },
+  };
 }
 
 /**
@@ -132,7 +269,9 @@ export async function createTeamInvitation(
   const members = await listTeamMembers(supabase, context.organization.id);
   const existingMember = members.find((m) => m.user.email.toLowerCase() === normalizedEmail);
   if (existingMember) {
-    throw new Error(`Invalid invitation: User '${normalizedEmail}' is already a member of this organization`);
+    throw new Error(
+      `Invalid invitation: User '${normalizedEmail}' is already a member of this organization`
+    );
   }
 
   // Edge case 4: Check if there's already an active unexpired invitation
@@ -150,6 +289,9 @@ export async function createTeamInvitation(
     );
   }
 
+  const normalizedAreas =
+    input.role === 'owner' ? null : normalizeAllowedAreas(input.allowedAreas);
+
   // Generate cryptographically secure 32-byte hex token (64 characters)
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(); // 7 days
@@ -160,11 +302,15 @@ export async function createTeamInvitation(
       organization_id: context.organization.id,
       email: normalizedEmail,
       role: input.role,
+      allowed_areas: normalizedAreas,
+      display_name: input.displayName?.trim() || null,
       token,
       expires_at: expiresAt,
       invited_by: context.user.id,
     })
-    .select('id, organization_id, email, role, expires_at, accepted_at, invited_by, created_at')
+    .select(
+      'id, organization_id, email, role, allowed_areas, display_name, expires_at, accepted_at, invited_by, created_at'
+    )
     .single();
 
   if (error || !invitation) {
@@ -197,7 +343,9 @@ export async function createTeamInvitation(
     entityId: invitation.id,
     afterData: {
       email: normalizedEmail,
+      displayName: input.displayName?.trim() || null,
       role: input.role,
+      allowedAreas: normalizedAreas,
       expiresAt,
     },
   });
@@ -207,6 +355,8 @@ export async function createTeamInvitation(
     organizationId: invitation.organization_id,
     email: invitation.email,
     role: invitation.role as Role,
+    allowedAreas: normalizeAllowedAreas((invitation as any).allowed_areas),
+    displayName: (invitation as any).display_name || null,
     expiresAt: invitation.expires_at,
     acceptedAt: invitation.accepted_at,
     invitedBy: invitation.invited_by,
@@ -252,7 +402,9 @@ export async function resendTeamInvitation(
       updated_at: new Date().toISOString(),
     })
     .eq('id', invitationId)
-    .select('id, organization_id, email, role, expires_at, accepted_at, invited_by, created_at')
+    .select(
+      'id, organization_id, email, role, allowed_areas, display_name, expires_at, accepted_at, invited_by, created_at'
+    )
     .single();
 
   if (updateError || !updated) {
@@ -295,6 +447,8 @@ export async function resendTeamInvitation(
     organizationId: updated.organization_id,
     email: updated.email,
     role: updated.role as Role,
+    allowedAreas: normalizeAllowedAreas((updated as any).allowed_areas),
+    displayName: (updated as any).display_name || null,
     expiresAt: updated.expires_at,
     acceptedAt: updated.accepted_at,
     invitedBy: updated.invited_by,
@@ -365,7 +519,7 @@ export async function getInvitationByToken(
 
   const { data: invitation, error } = await supabase
     .from('organization_invitations')
-    .select('id, organization_id, email, role, expires_at, accepted_at')
+    .select('id, organization_id, email, role, allowed_areas, expires_at, accepted_at')
     .eq('token', token.trim())
     .maybeSingle();
 
@@ -387,6 +541,7 @@ export async function getInvitationByToken(
     organizationSlug: org?.slug || 'unwind-store',
     email: invitation.email,
     role: invitation.role as Role,
+    allowedAreas: normalizeAllowedAreas((invitation as any).allowed_areas),
     expiresAt: invitation.expires_at,
     isExpired,
     isAccepted,
@@ -416,7 +571,7 @@ export async function acceptTeamInvitation(
   // 1. Fetch invitation record
   const { data: invitation, error } = await supabase
     .from('organization_invitations')
-    .select('id, organization_id, email, role, expires_at, accepted_at')
+    .select('id, organization_id, email, role, allowed_areas, display_name, expires_at, accepted_at')
     .eq('token', token.trim())
     .maybeSingle();
 
@@ -461,6 +616,12 @@ export async function acceptTeamInvitation(
     };
   }
 
+  const invitedAreas = normalizeAllowedAreas((invitation as any).allowed_areas);
+  const invitedName =
+    (invitation as any).display_name ||
+    (user.user_metadata?.full_name as string | undefined) ||
+    null;
+
   // 4. Create membership
   const { data: newMember, error: memberError } = await supabase
     .from('organization_members')
@@ -468,6 +629,10 @@ export async function acceptTeamInvitation(
       organization_id: invitation.organization_id,
       user_id: user.id,
       role: invitation.role,
+      allowed_areas: invitedAreas,
+      is_active: true,
+      display_name: invitedName,
+      email: user.email.trim().toLowerCase(),
     })
     .select('id, organization_id, user_id, role')
     .single();
@@ -491,7 +656,9 @@ export async function acceptTeamInvitation(
     entityId: newMember.id,
     afterData: {
       email: user.email,
+      displayName: invitedName,
       role: invitation.role,
+      allowedAreas: invitedAreas,
       invitationId: invitation.id,
     },
   });
@@ -504,20 +671,24 @@ export async function acceptTeamInvitation(
 }
 
 /**
- * Updates a member's role within an organization.
+ * Updates a team member's role, per-area permissions, display name, or active/disabled status.
  */
-export async function updateMemberRole(
+export async function updateTeamMember(
   supabase: SupabaseClient<Database>,
   context: AdminOrganizationContext,
   memberId: string,
-  newRole: Role
+  rawUpdates: UpdateMemberRoleInput
 ): Promise<TeamMember> {
   requirePermission(context, 'team.manage');
+
+  const updates = UpdateMemberRoleSchema.parse(rawUpdates);
 
   // Fetch target member
   const { data: targetMember, error } = await supabase
     .from('organization_members')
-    .select('id, organization_id, user_id, role, created_at')
+    .select(
+      'id, organization_id, user_id, role, allowed_areas, is_active, disabled_at, display_name, email, created_at'
+    )
     .eq('id', memberId)
     .eq('organization_id', context.organization.id)
     .maybeSingle();
@@ -526,23 +697,39 @@ export async function updateMemberRole(
     throw new Error('Team member not found in this organization');
   }
 
-  // Edge case 1: User attempting to modify their own role
-  if (targetMember.user_id === context.user.id) {
-    throw new Error('Forbidden: You cannot modify your own role');
+  const target: any = targetMember;
+  const currentRole = (target.role || 'staff') as Role;
+  const nextRole = updates.role ?? currentRole;
+  const currentIsActive = target.is_active !== false;
+  const nextIsActive = updates.isActive ?? currentIsActive;
+
+  // Edge case 1: User attempting to modify their own role or disable themselves
+  if (target.user_id === context.user.id) {
+    if (updates.role !== undefined && updates.role !== currentRole) {
+      throw new Error('Forbidden: You cannot modify your own role');
+    }
+    if (updates.isActive === false) {
+      throw new Error('Forbidden: You cannot disable your own account');
+    }
   }
 
   // Edge case 2: Target is an owner
-  if (targetMember.role === 'owner' && context.membership.role !== 'owner') {
+  if (currentRole === 'owner' && context.membership.role !== 'owner') {
     throw new Error('Forbidden: Only organization owners can modify another owner');
   }
 
   // Edge case 3: Admin attempting to assign 'owner' role without being owner
-  if (newRole === 'owner' && context.membership.role !== 'owner') {
+  if (nextRole === 'owner' && context.membership.role !== 'owner') {
     throw new Error('Forbidden: Only organization owners can assign the owner role');
   }
 
-  // Edge case 4: Demoting the last owner of the organization
-  if (targetMember.role === 'owner' && newRole !== 'owner') {
+  // Edge case 4: Owners cannot be disabled
+  if (currentRole === 'owner' && nextIsActive === false) {
+    throw new Error('Forbidden: Organization owners cannot be disabled');
+  }
+
+  // Edge case 5: Demoting the last active owner of the organization
+  if (currentRole === 'owner' && nextRole !== 'owner') {
     const { count: ownerCount } = await supabase
       .from('organization_members')
       .select('*', { count: 'exact', head: true })
@@ -554,39 +741,104 @@ export async function updateMemberRole(
     }
   }
 
+  const updatePayload: Database['public']['Tables']['organization_members']['Update'] = {
+    updated_at: new Date().toISOString(),
+  };
+
+  if (updates.role !== undefined) {
+    updatePayload.role = nextRole;
+  }
+
+  if (nextRole === 'owner') {
+    updatePayload.allowed_areas = null;
+  } else if (updates.allowedAreas !== undefined) {
+    updatePayload.allowed_areas = normalizeAllowedAreas(updates.allowedAreas);
+  }
+
+  if (updates.displayName !== undefined) {
+    updatePayload.display_name = updates.displayName.trim();
+  }
+
+  const isStatusChange =
+    updates.isActive !== undefined && updates.isActive !== currentIsActive;
+  if (updates.isActive !== undefined) {
+    updatePayload.is_active = nextIsActive;
+    updatePayload.disabled_at = nextIsActive ? null : new Date().toISOString();
+    updatePayload.disabled_by = nextIsActive ? null : context.user.id;
+  }
+
   const { data: updated, error: updateError } = await supabase
     .from('organization_members')
-    .update({ role: newRole })
+    .update(updatePayload)
     .eq('id', memberId)
-    .select('id, organization_id, user_id, role, created_at')
+    .select(
+      'id, organization_id, user_id, role, allowed_areas, is_active, disabled_at, display_name, email, created_at'
+    )
     .single();
 
   if (updateError || !updated) {
-    throw new Error(`Failed to update member role: ${updateError?.message || 'Update failed'}`);
+    throw new Error(
+      `Failed to update team member: ${updateError?.message || 'Update failed'}`
+    );
   }
+
+  const updatedRow: any = updated;
+  const finalRole = (updatedRow.role || nextRole) as Role;
+  const finalAllowedAreas = normalizeAllowedAreas(updatedRow.allowed_areas);
+  const finalIsActive = updatedRow.is_active !== false;
 
   // Record audit log
   await recordAdminAuditLog(supabase, {
     organizationId: context.organization.id,
     actorId: context.user.id,
-    action: 'update',
+    action: isStatusChange ? 'status_change' : 'update',
     entityType: 'organization_member',
     entityId: memberId,
-    beforeData: { role: targetMember.role },
-    afterData: { role: newRole },
+    beforeData: {
+      role: currentRole,
+      allowedAreas: normalizeAllowedAreas(target.allowed_areas),
+      isActive: currentIsActive,
+      displayName: target.display_name || null,
+    },
+    afterData: {
+      role: finalRole,
+      allowedAreas: finalAllowedAreas,
+      isActive: finalIsActive,
+      displayName: updatedRow.display_name || null,
+      status: isStatusChange ? (finalIsActive ? 'active' : 'disabled') : undefined,
+    },
   });
 
   return {
-    id: updated.id,
-    organizationId: updated.organization_id,
-    userId: updated.user_id,
-    role: updated.role as Role,
-    createdAt: updated.created_at,
+    id: updatedRow.id,
+    organizationId: updatedRow.organization_id,
+    userId: updatedRow.user_id,
+    role: finalRole,
+    allowedAreas: finalAllowedAreas,
+    effectiveAreas: getMemberAreas(finalRole, finalAllowedAreas),
+    isActive: finalIsActive,
+    disabledAt: updatedRow.disabled_at || null,
+    createdAt: updatedRow.created_at,
     user: {
-      id: updated.user_id,
-      email: `user_${updated.user_id.substring(0, 8)}@store.internal`,
+      id: updatedRow.user_id,
+      email:
+        updatedRow.email ||
+        `user_${updatedRow.user_id.substring(0, 8)}@store.internal`,
+      fullName: updatedRow.display_name || undefined,
     },
   };
+}
+
+/**
+ * Updates a member's role within an organization (backwards-compatible wrapper).
+ */
+export async function updateMemberRole(
+  supabase: SupabaseClient<Database>,
+  context: AdminOrganizationContext,
+  memberId: string,
+  newRole: Role
+): Promise<TeamMember> {
+  return updateTeamMember(supabase, context, memberId, { role: newRole });
 }
 
 /**
@@ -602,7 +854,7 @@ export async function removeTeamMember(
   // Fetch target member
   const { data: targetMember, error } = await supabase
     .from('organization_members')
-    .select('id, organization_id, user_id, role')
+    .select('id, organization_id, user_id, role, email, display_name')
     .eq('id', memberId)
     .eq('organization_id', context.organization.id)
     .maybeSingle();
@@ -647,6 +899,8 @@ export async function removeTeamMember(
     entityId: memberId,
     beforeData: {
       userId: targetMember.user_id,
+      email: (targetMember as any).email || null,
+      displayName: (targetMember as any).display_name || null,
       role: targetMember.role,
     },
   });

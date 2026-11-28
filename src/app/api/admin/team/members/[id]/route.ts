@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedAdmin } from '@/lib/auth-helpers';
 import { getServiceSupabaseClient } from '@/lib/supabase/client';
-import { updateMemberRole, removeTeamMember } from '@/services/team.service';
+import { updateTeamMember, removeTeamMember } from '@/services/team.service';
 import { UpdateMemberRoleSchema } from '@/types/admin-team';
 
 export async function PATCH(
@@ -33,17 +33,17 @@ export async function PATCH(
     }
 
     const supabase = getServiceSupabaseClient();
-    const updated = await updateMemberRole(
+    const updated = await updateTeamMember(
       supabase,
       adminContext,
       id,
-      parseResult.data.role
+      parseResult.data
     );
 
     return NextResponse.json({
       success: true,
       data: updated,
-      message: 'Member role successfully updated',
+      message: 'Team member updated successfully',
     });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to update member role';

@@ -95,6 +95,12 @@ export default function AdminLayoutClient({
   const role = session?.membership.role?.toLowerCase() || "staff";
   const isOwner = role === "owner";
   const isAdmin = role === "admin" || isOwner;
+  const userPermissions = new Set<string>(session?.permissions || []);
+  const hasPerm = (permission?: string) => {
+    if (!permission) return true;
+    if (isOwner) return true;
+    return userPermissions.has(permission);
+  };
 
   interface SubNavItem {
     label: string;
@@ -126,10 +132,11 @@ export default function AdminLayoutClient({
       label: "Orders & Sales",
       href: "/admin/orders",
       icon: "📦",
+      permission: "orders.read",
       children: [
-        { label: "All Orders", href: "/admin/orders", exact: true },
-        { label: "Payments", href: "/admin/payments" },
-        { label: "Discounts", href: "/admin/discounts" },
+        { label: "All Orders", href: "/admin/orders", exact: true, permission: "orders.read" },
+        { label: "Payments", href: "/admin/payments", permission: "orders.read" },
+        { label: "Discounts", href: "/admin/discounts", permission: "orders.read" },
       ],
     },
     {
@@ -137,13 +144,14 @@ export default function AdminLayoutClient({
       label: "Catalog & Stock",
       href: "/admin/products",
       icon: "🎨",
+      permission: "products.read",
       children: [
-        { label: "Products", href: "/admin/products", exact: true },
-        { label: "Merchandising", href: "/admin/products/merchandising" },
-        { label: "Categories", href: "/admin/categories" },
-        { label: "Bundles", href: "/admin/products/bundles" },
-        { label: "Inventory", href: "/admin/inventory" },
-        { label: "Customizations", href: "/admin/customizations" },
+        { label: "Products", href: "/admin/products", exact: true, permission: "products.read" },
+        { label: "Merchandising", href: "/admin/products/merchandising", permission: "products.read" },
+        { label: "Categories", href: "/admin/categories", permission: "products.read" },
+        { label: "Bundles", href: "/admin/products/bundles", permission: "products.read" },
+        { label: "Inventory", href: "/admin/inventory", permission: "products.read" },
+        { label: "Customizations", href: "/admin/customizations", permission: "products.read" },
       ],
     },
     {
@@ -152,8 +160,8 @@ export default function AdminLayoutClient({
       href: "/admin/customers",
       icon: "👥",
       children: [
-        { label: "Directory", href: "/admin/customers", exact: true },
-        { label: "Reviews", href: "/admin/reviews" },
+        { label: "Directory", href: "/admin/customers", exact: true, permission: "orders.read" },
+        { label: "Reviews", href: "/admin/reviews", permission: "reviews.read" },
       ],
     },
     {
@@ -161,11 +169,12 @@ export default function AdminLayoutClient({
       label: "Marketing",
       href: "/admin/marketing/campaigns",
       icon: "✉️",
+      permission: "email.read",
       children: [
-        { label: "Campaigns", href: "/admin/marketing/campaigns" },
-        { label: "Segments", href: "/admin/marketing/segments" },
-        { label: "Automations", href: "/admin/marketing/automations" },
-        { label: "Historical Import", href: "/admin/marketing/import" },
+        { label: "Campaigns", href: "/admin/marketing/campaigns", permission: "email.read" },
+        { label: "Segments", href: "/admin/marketing/segments", permission: "email.read" },
+        { label: "Automations", href: "/admin/marketing/automations", permission: "email.read" },
+        { label: "Historical Import", href: "/admin/marketing/import", permission: "email.read" },
       ],
     },
     {
@@ -173,44 +182,47 @@ export default function AdminLayoutClient({
       label: "Analytics",
       href: "/admin/analytics",
       icon: "📈",
+      permission: "reports.read",
     },
     {
       id: "settings",
       label: "Settings",
       href: "/admin/settings",
       icon: "⚙️",
-      permission: "organization.manage",
       children: [
-        { label: "Settings Hub", href: "/admin/settings", exact: true },
-        { label: "Payment Methods", href: "/admin/settings/payments" },
-        { label: "Delivery Zones", href: "/admin/settings/delivery" },
-        { label: "Locations", href: "/admin/settings/locations" },
-        { label: "Warehouses", href: "/admin/settings/warehouses" },
-        { label: "Service Emails", href: "/admin/settings/service-emails" },
-        { label: "Email & Deliverability", href: "/admin/settings/email" },
+        { label: "Settings Hub", href: "/admin/settings", exact: true, permission: "settings.read" },
+        { label: "Payment Methods", href: "/admin/settings/payments", permission: "settings.read" },
+        { label: "Delivery Zones", href: "/admin/settings/delivery", permission: "delivery_fees.read" },
+        { label: "Locations", href: "/admin/settings/locations", permission: "delivery_fees.read" },
+        { label: "Warehouses", href: "/admin/settings/warehouses", permission: "settings.read" },
+        { label: "Service Emails", href: "/admin/settings/service-emails", permission: "email.read" },
+        { label: "Email & Deliverability", href: "/admin/settings/email", permission: "email.read" },
         { label: "Team Members", href: "/admin/settings/team", permission: "team.read" },
-        { label: "Audit Logs", href: "/admin/audit-logs", permission: "organization.manage" },
+        { label: "Audit Logs", href: "/admin/audit-logs", permission: "team.read" },
       ],
     },
   ];
 
   const filteredNavGroups = navGroups
-    .filter((group) => {
-      if (group.permission === "organization.manage" && !isAdmin) return false;
-      if (group.permission === "team.read" && !isAdmin) return false;
-      return true;
-    })
     .map((group) => {
-      if (!group.children) return group;
+      if (group.permission && !hasPerm(group.permission)) {
+        return null;
+      }
+      if (!group.children) {
+        return group;
+      }
+      const allowedChildren = group.children.filter((child) => hasPerm(child.permission));
+      if (allowedChildren.length === 0) {
+        return null;
+      }
+      const defaultHrefAllowed = allowedChildren.some((c) => c.href === group.href);
       return {
         ...group,
-        children: group.children.filter((child) => {
-          if (child.permission === "organization.manage" && !isAdmin) return false;
-          if (child.permission === "team.read" && !isAdmin) return false;
-          return true;
-        }),
+        href: defaultHrefAllowed ? group.href : allowedChildren[0].href,
+        children: allowedChildren,
       };
-    });
+    })
+    .filter((g): g is NavGroup => g !== null);
 
   const isLinkActive = (href: string, exact: boolean = false) => {
     if (exact) return pathname === href;

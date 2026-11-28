@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedAdmin } from '@/lib/auth-helpers';
-import { getRolePermissions } from '@/services/permission.service';
+import { getMemberPermissions, getMemberAreas } from '@/services/permission.service';
 
 export async function GET(req: NextRequest) {
   try {
     const adminContext = await getAuthenticatedAdmin(req);
+    const effectiveAreas = getMemberAreas(
+      adminContext.membership.role,
+      adminContext.membership.allowedAreas
+    );
 
     return NextResponse.json({
       success: true,
@@ -22,8 +26,13 @@ export async function GET(req: NextRequest) {
         membership: {
           id: adminContext.membership.id,
           role: adminContext.membership.role,
+          allowedAreas: effectiveAreas,
+          isActive: adminContext.membership.isActive !== false,
         },
-        permissions: getRolePermissions(adminContext.membership.role),
+        permissions: getMemberPermissions(
+          adminContext.membership.role,
+          adminContext.membership.allowedAreas
+        ),
       },
     });
   } catch (err: unknown) {

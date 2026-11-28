@@ -1,5 +1,6 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { Database } from '../lib/supabase/types';
+import { AdminPermissionArea } from '../types/admin-team';
 
 export interface AdminOrganizationContext {
   user: {
@@ -17,6 +18,9 @@ export interface AdminOrganizationContext {
     organizationId: string;
     userId: string;
     role: string;
+    allowedAreas?: AdminPermissionArea[] | null;
+    isActive?: boolean;
+    displayName?: string | null;
   };
 }
 
@@ -56,7 +60,7 @@ export async function requireOrganizationMember(
   // 1. Query organization_members for this user
   let query = supabase
     .from('organization_members')
-    .select('id, organization_id, user_id, role')
+    .select('id, organization_id, user_id, role, allowed_areas, is_active, display_name, email')
     .eq('user_id', userId.trim());
 
   if (requestedOrgId && requestedOrgId.trim()) {
@@ -69,7 +73,7 @@ export async function requireOrganizationMember(
     throw new Error(`Failed to verify authorization: ${memberError.message}`);
   }
 
-  let member = members && members.length > 0 ? members[0] : null;
+  let member: any = members && members.length > 0 ? members[0] : null;
 
   // If no membership found, check if this is the initial setup or designated admin bootstrap
   if (!member) {
@@ -131,6 +135,10 @@ export async function requireOrganizationMember(
     throw new Error('Forbidden: Administrative privileges required');
   }
 
+  if (member.is_active === false) {
+    throw new Error('Forbidden: This staff account has been disabled');
+  }
+
   // 2. Validate role against allowed roles
   const validRoles = new Set(allowedRoles.map((r) => r.toLowerCase()));
   if (!member.role || !validRoles.has(member.role.toLowerCase())) {
@@ -154,10 +162,14 @@ export async function requireOrganizationMember(
     slug: 'unwind-and-doodle',
   };
 
+  const allowedAreas = Array.isArray(member.allowed_areas)
+    ? (member.allowed_areas as AdminPermissionArea[])
+    : null;
+
   return {
     user: {
       id: userId.trim(),
-      email: userEmail,
+      email: userEmail || member.email || undefined,
       user_metadata: userMetadata,
     },
     organization: {
@@ -170,6 +182,9 @@ export async function requireOrganizationMember(
       organizationId: member.organization_id,
       userId: member.user_id,
       role: member.role,
+      allowedAreas,
+      isActive: member.is_active !== false,
+      displayName: member.display_name || null,
     },
   };
 }

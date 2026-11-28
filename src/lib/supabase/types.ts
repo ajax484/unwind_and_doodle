@@ -1908,7 +1908,9 @@ export type Database = {
       organization_invitations: {
         Row: {
           accepted_at: string | null;
+          allowed_areas: string[] | null;
           created_at: string;
+          display_name: string | null;
           email: string;
           expires_at: string;
           id: string;
@@ -1920,7 +1922,9 @@ export type Database = {
         };
         Insert: {
           accepted_at?: string | null;
+          allowed_areas?: string[] | null;
           created_at?: string;
+          display_name?: string | null;
           email: string;
           expires_at: string;
           id?: string;
@@ -1932,7 +1936,9 @@ export type Database = {
         };
         Update: {
           accepted_at?: string | null;
+          allowed_areas?: string[] | null;
           created_at?: string;
+          display_name?: string | null;
           email?: string;
           expires_at?: string;
           id?: string;
@@ -1954,24 +1960,45 @@ export type Database = {
       };
       organization_members: {
         Row: {
+          allowed_areas: string[] | null;
           created_at: string;
+          disabled_at: string | null;
+          disabled_by: string | null;
+          display_name: string | null;
+          email: string | null;
           id: string;
+          is_active: boolean;
           organization_id: string;
           role: string;
+          updated_at: string;
           user_id: string;
         };
         Insert: {
+          allowed_areas?: string[] | null;
           created_at?: string;
+          disabled_at?: string | null;
+          disabled_by?: string | null;
+          display_name?: string | null;
+          email?: string | null;
           id?: string;
+          is_active?: boolean;
           organization_id: string;
           role?: string;
+          updated_at?: string;
           user_id: string;
         };
         Update: {
+          allowed_areas?: string[] | null;
           created_at?: string;
+          disabled_at?: string | null;
+          disabled_by?: string | null;
+          display_name?: string | null;
+          email?: string | null;
           id?: string;
+          is_active?: boolean;
           organization_id?: string;
           role?: string;
+          updated_at?: string;
           user_id?: string;
         };
         Relationships: [

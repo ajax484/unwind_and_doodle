@@ -21,6 +21,10 @@ export async function GET(req: NextRequest) {
       data: {
         members,
         invitations,
+        currentUser: {
+          id: adminContext.user.id,
+          role: adminContext.membership.role,
+        },
       },
     });
   } catch (err: unknown) {

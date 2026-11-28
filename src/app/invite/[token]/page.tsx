@@ -121,11 +121,15 @@ export default function AcceptInvitationPage({
         body: JSON.stringify({
           password,
           fullName: 'Team Member',
+          mode: authTab,
         }),
       });
 
       const json = await res.json();
       if (!res.ok || !json.success) {
+        if (json.code === 'ACCOUNT_EXISTS') {
+          setAuthTab('signin');
+        }
         throw new Error(json.error || 'Failed to accept invitation');
       }
 
