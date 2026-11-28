@@ -91,7 +91,7 @@ Audited on `2026-11-22` (`npx tsc --noEmit` passing; `1,077 / 1,079` Vitest test
 - [x] **Per-Area Permissions:** Extend [src/services/permission.service.ts](../src/services/permission.service.ts) and team management UI so the owner can assign granular access by area (`orders`, `products`, `reviews`, `email`, `delivery_fees`, `settings`, `reports`) and create/edit/disable staff accounts with full audit-log attribution.
 
 ### 3.2 Customized Order Customer Messaging (`STK-3`)
-- [ ] **Customer-Facing Status & Notifications:** Keep existing order statuses + `customizations` queue, and update customer-facing order tracking pages and transactional emails to clearly reflect customization production progress (e.g., showing production status for customized items vs. standard dispatch for regular items, avoiding premature delivery messages on mixed orders).
+- [x] **Customer-Facing Status & Notifications:** Keep existing order statuses + `customizations` queue, and update customer-facing order tracking pages and transactional emails to clearly reflect customization production progress (e.g., showing production status for customized items vs. standard dispatch for regular items, avoiding premature delivery messages on mixed orders).
 
 ### 3.3 Funnel Reporting (`TRK-1`)
 - [ ] **Admin Funnel Report:** Verify/surface end-to-end funnel events (`product_viewed`, `added_to_cart`, `checkout_started`, `payment_initiated`, `purchase_completed`) in `/admin/analytics`.

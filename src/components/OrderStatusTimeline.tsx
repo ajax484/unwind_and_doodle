@@ -56,6 +56,10 @@ export interface OrderStatusTimelineProps
   bannerTitle?: string;
   /** Custom alert banner description copy override. */
   bannerDescription?: string;
+  /** Optional label override for the 'confirmed' step (e.g. 'In Production' for customized orders). */
+  confirmedStepLabel?: string;
+  /** Optional subtitle override for the 'confirmed' step. */
+  confirmedStepSubtitle?: string;
   /** Test identifier attribute for testing libraries. */
   'data-testid'?: string;
 }
@@ -168,12 +172,27 @@ export const OrderStatusTimeline = forwardRef<HTMLDivElement, OrderStatusTimelin
       showCardTitle = true,
       bannerTitle,
       bannerDescription,
+      confirmedStepLabel,
+      confirmedStepSubtitle,
       className,
       'data-testid': testId = 'order-status-timeline',
       ...rest
     },
     ref
   ) => {
+    const steps: StepDefinition[] =
+      confirmedStepLabel || confirmedStepSubtitle
+        ? CANONICAL_STEPS.map((s) =>
+            s.key === 'confirmed'
+              ? {
+                  ...s,
+                  label: confirmedStepLabel || s.label,
+                  subtitle: confirmedStepSubtitle || s.subtitle,
+                }
+              : s
+          )
+        : CANONICAL_STEPS;
+
     const normalizedStatus = String(status || '').toLowerCase();
     const isCancelled = normalizedStatus === 'cancelled';
     const isRefunded = normalizedStatus === 'refunded';
@@ -201,7 +220,7 @@ export const OrderStatusTimeline = forwardRef<HTMLDivElement, OrderStatusTimelin
     const stepTimestamps: Record<string, string | undefined> = {};
     for (const h of history) {
       const hStatus = String(h.status).toLowerCase();
-      for (const step of CANONICAL_STEPS) {
+      for (const step of steps) {
         if (step.statusMatch.includes(hStatus) && !stepTimestamps[step.key]) {
           stepTimestamps[step.key] = h.createdAt;
         }
@@ -304,7 +323,7 @@ export const OrderStatusTimeline = forwardRef<HTMLDivElement, OrderStatusTimelin
              ========================================================================= */
           <div className="w-full overflow-x-auto py-1">
             <div className="flex items-start justify-between min-w-[340px] w-full">
-              {CANONICAL_STEPS.map((step, idx) => {
+              {steps.map((step, idx) => {
                 const stepRank = step.rank;
                 const isStepCompleted =
                   !isCancelled && !isRefunded
@@ -446,7 +465,7 @@ export const OrderStatusTimeline = forwardRef<HTMLDivElement, OrderStatusTimelin
              VERTICAL STEPPER (Figma Step 5B Vertical / Mobile)
              ========================================================================= */
           <div className="flex flex-col w-full py-1">
-            {CANONICAL_STEPS.map((step, idx) => {
+            {steps.map((step, idx) => {
               const stepRank = step.rank;
               const isStepCompleted =
                 !isCancelled && !isRefunded
@@ -469,7 +488,7 @@ export const OrderStatusTimeline = forwardRef<HTMLDivElement, OrderStatusTimelin
               const fullTimeDisplay =
                 dateStr && timeStr ? `${dateStr}, ${timeStr}` : dateStr || null;
 
-              const isLast = idx === CANONICAL_STEPS.length - 1;
+              const isLast = idx === steps.length - 1;
 
               return (
                 <div key={step.key} className="flex items-start gap-4">

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthenticatedCustomer } from '@/lib/auth-helpers';
 import { getServiceSupabaseClient } from '@/lib/supabase/client';
+import { verifyOrderAccessToken } from '@/lib/order-token';
 import { submitReview, getProductReviews, getCustomerReviews, getStoreReviews } from '@/services/review.service';
 import { z } from 'zod';
 
@@ -10,6 +11,7 @@ const SubmitReviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
   title: z.string().max(150).optional().nullable(),
   body: z.string().max(2000).optional().nullable(),
+  orderAccessToken: z.string().min(1).optional().nullable(),
   images: z
     .array(
       z.object({
@@ -24,15 +26,6 @@ const SubmitReviewSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const authContext = await getAuthenticatedCustomer(req);
-
-    if (!authContext) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized: You must be logged in to leave a review' },
-        { status: 401 }
-      );
-    }
-
     const body = await req.json();
     const parsed = SubmitReviewSchema.safeParse(body);
 
@@ -44,9 +37,61 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = getServiceSupabaseClient();
+    const authContext = await getAuthenticatedCustomer(req);
+
+    let resolvedCustomerId: string | null = authContext?.customer?.id || null;
+
+    // Allow verified guest buyers to submit reviews using their signed order access token
+    if (!resolvedCustomerId) {
+      const orderToken =
+        parsed.data.orderAccessToken?.trim() ||
+        req.headers.get('x-order-token')?.trim() ||
+        null;
+
+      if (orderToken) {
+        const { data: orderRow } = await supabase
+          .from('orders')
+          .select('id, order_number, customer_id, email')
+          .eq('id', parsed.data.orderId)
+          .maybeSingle();
+
+        if (orderRow && orderRow.customer_id) {
+          let customerEmail = orderRow.email || '';
+          if (!customerEmail) {
+            const { data: custRow } = await supabase
+              .from('customers')
+              .select('email')
+              .eq('id', orderRow.customer_id)
+              .maybeSingle();
+            customerEmail = custRow?.email || '';
+          }
+
+          const verification = verifyOrderAccessToken(
+            orderToken,
+            orderRow.order_number,
+            customerEmail || undefined
+          );
+
+          if (verification.valid) {
+            resolvedCustomerId = orderRow.customer_id;
+          }
+        }
+      }
+    }
+
+    if (!resolvedCustomerId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Unauthorized: Please sign in or use your verified order link to leave a review',
+        },
+        { status: 401 }
+      );
+    }
+
     const review = await submitReview(
       supabase,
-      authContext.customer.id,
+      resolvedCustomerId,
       parsed.data
     );
 

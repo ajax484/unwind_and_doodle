@@ -7,6 +7,12 @@ import OrderStatusTimeline from '@/components/OrderStatusTimeline';
 import ReviewModal from '@/components/ReviewModal';
 import { OrderStatus } from '@/lib/supabase/types';
 import { formatPrice, formatDate } from '@/lib/format-utils';
+import {
+  summarizeOrderCustomizations,
+  getCustomerOrderMessagingOverride,
+  getCustomizationProductionStage,
+  isCustomizedOrderItem,
+} from '@/lib/customization-order-messaging';
 
 interface OrderItemDetail {
   id: string;
@@ -219,7 +225,21 @@ export default function CustomerOrderDetailPage() {
       )}
 
       {/* Visual Status Timeline */}
-      <OrderStatusTimeline status={order.status} history={order.statusHistory} />
+      {(() => {
+        const custSummary = summarizeOrderCustomizations(order.items);
+        const custOverride = getCustomerOrderMessagingOverride(order.status, custSummary);
+        return (
+          <OrderStatusTimeline
+            status={order.status}
+            history={order.statusHistory}
+            showAlertBanner={custOverride ? true : undefined}
+            bannerTitle={custOverride?.bannerTitle}
+            bannerDescription={custOverride?.bannerDescription}
+            confirmedStepLabel={custOverride?.confirmedStepLabel}
+            confirmedStepSubtitle={custOverride?.confirmedStepSubtitle}
+          />
+        );
+      })()}
 
       {/* Main Order Content */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
@@ -245,10 +265,18 @@ export default function CustomerOrderDetailPage() {
                 </div>
 
                 <div className="flex-grow space-y-1.5">
-                  <div className="flex items-start justify-between">
-                    <h4 className="font-heading font-bold text-sm text-text-primary">
-                      {item.productName} (×{item.quantity})
-                    </h4>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-heading font-bold text-sm text-text-primary">
+                        {item.productName} (×{item.quantity})
+                      </h4>
+                      {summarizeOrderCustomizations(order.items).isMixedOrder &&
+                        !isCustomizedOrderItem(item) && (
+                          <span className="text-[10px] font-heading font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Ready to Ship
+                          </span>
+                        )}
+                    </div>
                     <span className="font-bold text-sm text-text-primary font-heading">
                       {formatPrice(item.totalPrice)}
                     </span>
@@ -285,16 +313,27 @@ export default function CustomerOrderDetailPage() {
                   )}
 
                   {/* Photo & Dedication Customization */}
-                  {item.customization && (
-                    <div className="text-xs text-text-primary bg-bg-accent p-3 rounded-2xl border border-border-accent/30 space-y-1.5 my-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-heading font-bold text-xs text-brand-rose flex items-center gap-1.5">
-                          <span>✨</span> Custom Keepsake Artwork
-                        </span>
-                        <span className="text-[10px] font-heading font-bold uppercase px-2 py-0.5 rounded-full bg-bg-accent text-brand-rose">
-                          {item.customization.status}
-                        </span>
-                      </div>
+                  {item.customization && (() => {
+                    const stage = getCustomizationProductionStage(item.customization.status);
+                    const toneClass =
+                      stage.tone === 'success'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : stage.tone === 'info'
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : stage.tone === 'danger'
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200';
+                    return (
+                      <div className="text-xs text-text-primary bg-bg-accent p-3 rounded-2xl border border-border-accent/30 space-y-1.5 my-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-heading font-bold text-xs text-brand-rose flex items-center gap-1.5">
+                            <span>✨</span> Custom Keepsake Artwork
+                          </span>
+                          <span className={`text-[10px] font-heading font-bold px-2 py-0.5 rounded-full border ${toneClass}`}>
+                            {stage.label}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-text-secondary">{stage.description}</p>
 
                       {item.customization.notes && (
                         <p className="text-[11px] text-text-secondary italic bg-white/80 p-2 rounded-xl border border-border-default">
@@ -325,8 +364,9 @@ export default function CustomerOrderDetailPage() {
                           </span>
                         </div>
                       )}
-                    </div>
-                  )}
+                      </div>
+                    );
+                  })()}
 
                   {item.bundleComponents && item.bundleComponents.length > 0 && (
                     <div className="text-[11px] text-purple-900 bg-purple-50/70 p-2.5 rounded-xl border border-purple-100/80 space-y-1 my-1">

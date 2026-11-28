@@ -141,6 +141,9 @@ export const SERVICE_EMAIL_REGISTRY: Record<EmailNotificationTemplate, ServiceEm
 <h2>Order Confirmed! 🎉</h2>
 <p>Hello <strong>{{customerName}}</strong>,</p>
 <p>Thank you for your order! We've received your order <strong>#{{orderNumber}}</strong> and are preparing it with care.</p>
+{{#if customizationNoticeHtml}}
+{{customizationNoticeHtml}}
+{{/if}}
 {{#if total}}
 <p><strong>Total Amount:</strong> {{total}}</p>
 {{/if}}
@@ -155,6 +158,9 @@ Order Confirmed: #{{orderNumber}}
 Hello {{customerName}},
 
 Thank you for your order! We have received order #{{orderNumber}} and are preparing it.
+{{#if customizationNoticeText}}
+{{customizationNoticeText}}
+{{/if}}
 {{#if total}}Total: {{total}}
 {{/if}}
 Track your order status here:
@@ -190,6 +196,9 @@ Track your order status here:
     defaultBodyHtml: `
 <h2>Your Order is on its Way! 🚚</h2>
 <p>Great news! Your order <strong>#{{orderNumber}}</strong> has been shipped and is heading to your destination.</p>
+{{#if customizationNoticeHtml}}
+{{customizationNoticeHtml}}
+{{/if}}
 {{#if deliveryAddress}}
 <div class="highlight-box">
   <strong>Delivery Destination:</strong><br>
@@ -203,6 +212,9 @@ Track your order status here:
     defaultBodyText: `
 Your Order #{{orderNumber}} Has Shipped!
 Your package is on its way.
+{{#if customizationNoticeText}}
+{{customizationNoticeText}}
+{{/if}}
 
 Track your shipment:
 {{trackingUrl}}
@@ -301,11 +313,11 @@ Leave a review:
     `.trim(),
     variables: [
       { key: 'orderNumber', label: 'Order Number', description: 'Order identifier', example: 'ORD-55421', type: 'string' },
-      { key: 'reviewUrl', label: 'Review URL', description: 'Direct link to submit a review', example: 'https://unwindanddoodle.com/account/orders/ORD-55421', type: 'string' },
+      { key: 'reviewUrl', label: 'Review URL', description: 'Direct link to submit a review', example: 'https://unwindanddoodle.com/order/ORD-55421?token=sample_token', type: 'string' },
     ],
     sampleData: {
       orderNumber: 'ORD-55421',
-      reviewUrl: 'https://unwindanddoodle.com/account/orders/ORD-55421',
+      reviewUrl: 'https://unwindanddoodle.com/order/ORD-55421?token=sample_token',
     },
   },
 
@@ -964,10 +976,14 @@ export function renderDefaultEmail(
         `
         : '';
 
+      const customizationNoticeHtml = String(data.customizationNoticeHtml || '');
+      const customizationNoticeText = String(data.customizationNoticeText || '');
+
       const body = `
         <h2>Order Confirmed! 🎉</h2>
         <p>Hello <strong>${customerName}</strong>,</p>
         <p>Thank you for your order! We've received your order <strong>#${orderNumber}</strong> and are preparing it with care.</p>
+        ${customizationNoticeHtml}
         ${total ? `<p><strong>Total Amount:</strong> ${total}</p>` : ''}
         ${itemsHtml}
         <div style="text-align: center;">
@@ -981,7 +997,7 @@ Order Confirmed: #${orderNumber}
 Hello ${customerName},
 
 Thank you for your order! We have received order #${orderNumber} and are preparing it.
-${total ? `Total: ${total}\n` : ''}
+${customizationNoticeText ? `\n${customizationNoticeText}\n` : ''}${total ? `Total: ${total}\n` : ''}
 Track your order status here:
 ${trackingUrl}
 
@@ -996,10 +1012,18 @@ ${trackingUrl}
       const orderNumber = String(data.orderNumber || '');
       const trackingUrl = String(data.trackingUrl || '#');
       const deliveryAddress = data.deliveryAddress ? (typeof data.deliveryAddress === 'string' ? data.deliveryAddress : JSON.stringify(data.deliveryAddress, null, 2)) : '';
+      const isPartialShipment = Boolean(data.isPartialShipment);
+      const customizationNoticeHtml = String(data.customizationNoticeHtml || '');
+      const customizationNoticeText = String(data.customizationNoticeText || '');
 
       const body = `
-        <h2>Your Order is on its Way! 🚚</h2>
-        <p>Great news! Your order <strong>#${orderNumber}</strong> has been shipped and is heading to your destination.</p>
+        <h2>${isPartialShipment ? 'Part of Your Order is on its Way! 🚚' : 'Your Order is on its Way! 🚚'}</h2>
+        <p>${
+          isPartialShipment
+            ? `Great news! Your ready-to-ship items from order <strong>#${orderNumber}</strong> have been dispatched and are heading your way.`
+            : `Great news! Your order <strong>#${orderNumber}</strong> has been shipped and is heading to your destination.`
+        }</p>
+        ${customizationNoticeHtml}
         ${deliveryAddress ? `<div class="highlight-box"><strong>Delivery Destination:</strong><br><pre style="margin: 4px 0; font-family: inherit;">${deliveryAddress}</pre></div>` : ''}
         <div style="text-align: center;">
           <a href="${trackingUrl}" class="btn">Track Shipment</a>
@@ -1007,16 +1031,20 @@ ${trackingUrl}
       `;
 
       const text = `
-Your Order #${orderNumber} Has Shipped!
-Your package is on its way.
-
+${isPartialShipment ? `Partial Shipment: Order #${orderNumber}` : `Your Order #${orderNumber} Has Shipped!`}
+${isPartialShipment ? 'Your ready-to-ship items are on the way.' : 'Your package is on its way.'}
+${customizationNoticeText ? `\n${customizationNoticeText}\n` : ''}
 Track your shipment:
 ${trackingUrl}
 
 — Unwind and Doodle
       `.trim();
 
-      const subject = customSubject || `Your Order #${orderNumber} Has Shipped! 🚚 — Unwind and Doodle`;
+      const subject =
+        customSubject ||
+        (isPartialShipment
+          ? `Partial Shipment: Order #${orderNumber} Update 🚚 — Unwind and Doodle`
+          : `Your Order #${orderNumber} Has Shipped! 🚚 — Unwind and Doodle`);
       return { html: baseHtmlWrapper(subject, body), text, subject };
     }
 

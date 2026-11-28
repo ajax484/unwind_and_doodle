@@ -6,10 +6,17 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { OrderStatus } from '@/lib/supabase/types';
 import OrderStatusTimeline from '@/components/OrderStatusTimeline';
+import ReviewModal from '@/components/ReviewModal';
 import { formatPrice, formatDate } from '@/lib/format-utils';
 import { getPaymentProviderLabel } from '@/services/payment/provider.types';
 import { BankTransferConfig } from '@/types/payment-settings';
 import { trackPurchase } from '@/lib/meta-pixel';
+import {
+  summarizeOrderCustomizations,
+  getCustomerOrderMessagingOverride,
+  getCustomizationProductionStage,
+  isCustomizedOrderItem,
+} from '@/lib/customization-order-messaging';
 
 interface ShippingAddress {
   addressLine1?: string;
@@ -22,6 +29,7 @@ interface ShippingAddress {
 }
 
 interface OrderDetailResponse {
+  id: string;
   orderNumber: string;
   status: OrderStatus;
   subtotal: number;
@@ -38,12 +46,15 @@ interface OrderDetailResponse {
   };
   items: {
     id: string;
+    productId: string;
     productName: string;
     slug: string;
     quantity: number;
     unitPrice: number;
     totalPrice: number;
     primaryImage: string | null;
+    hasReviewed?: boolean;
+    canReview?: boolean;
     productType?: 'physical' | 'custom' | 'bundle';
     bundleComponents?: {
       name: string;
@@ -111,6 +122,13 @@ export default function OrderStatusPage() {
   const [selectedRetryMethod, setSelectedRetryMethod] = useState<'paystack' | 'flutterwave' | 'manual'>('paystack');
   const [retryingPayment, setRetryingPayment] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
+
+  // Guest / verified review modal state
+  const [reviewItem, setReviewItem] = useState<{
+    productId: string;
+    productName: string;
+    productImage?: string | null;
+  } | null>(null);
 
   async function loadOrder() {
     if (!orderNumber) return;
@@ -365,7 +383,21 @@ export default function OrderStatusPage() {
       </div>
 
       {/* Visual Status Timeline */}
-      <OrderStatusTimeline status={order.status} history={order.statusHistory} />
+      {(() => {
+        const custSummary = summarizeOrderCustomizations(order.items);
+        const custOverride = getCustomerOrderMessagingOverride(order.status, custSummary);
+        return (
+          <OrderStatusTimeline
+            status={order.status}
+            history={order.statusHistory}
+            showAlertBanner={custOverride ? true : undefined}
+            bannerTitle={custOverride?.bannerTitle}
+            bannerDescription={custOverride?.bannerDescription}
+            confirmedStepLabel={custOverride?.confirmedStepLabel}
+            confirmedStepSubtitle={custOverride?.confirmedStepSubtitle}
+          />
+        );
+      })()}
 
       {/* 2-Column Summary: Items Breakdown & Delivery Info */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
@@ -394,10 +426,18 @@ export default function OrderStatusPage() {
                 </div>
 
                 <div className="flex-grow space-y-1">
-                  <div className="flex items-start justify-between">
-                    <h4 className="font-heading font-bold text-sm text-text-primary">
-                      {item.productName} (×{item.quantity})
-                    </h4>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-heading font-bold text-sm text-text-primary">
+                        {item.productName} (×{item.quantity})
+                      </h4>
+                      {summarizeOrderCustomizations(order.items).isMixedOrder &&
+                        !isCustomizedOrderItem(item) && (
+                          <span className="text-[10px] font-heading font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Ready to Ship
+                          </span>
+                        )}
+                    </div>
                     <span className="font-bold text-sm text-text-primary font-heading">
                       {formatPrice(item.totalPrice)}
                     </span>
@@ -434,16 +474,27 @@ export default function OrderStatusPage() {
                   )}
 
                   {/* Photo & Dedication Customization */}
-                  {item.customization && (
-                    <div className="text-xs text-text-primary bg-bg-accent p-3 rounded-2xl border border-border-accent/30 space-y-1.5 my-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-heading font-bold text-xs text-brand-rose flex items-center gap-1.5">
-                          <span>✨</span> Custom Keepsake Artwork
-                        </span>
-                        <span className="text-[10px] font-heading font-bold uppercase px-2 py-0.5 rounded-full bg-bg-accent text-brand-rose">
-                          {item.customization.status}
-                        </span>
-                      </div>
+                  {item.customization && (() => {
+                    const stage = getCustomizationProductionStage(item.customization.status);
+                    const toneClass =
+                      stage.tone === 'success'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : stage.tone === 'info'
+                          ? 'bg-blue-50 text-blue-700 border-blue-200'
+                          : stage.tone === 'danger'
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200';
+                    return (
+                      <div className="text-xs text-text-primary bg-bg-accent p-3 rounded-2xl border border-border-accent/30 space-y-1.5 my-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-heading font-bold text-xs text-brand-rose flex items-center gap-1.5">
+                            <span>✨</span> Custom Keepsake Artwork
+                          </span>
+                          <span className={`text-[10px] font-heading font-bold px-2 py-0.5 rounded-full border ${toneClass}`}>
+                            {stage.label}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-text-secondary">{stage.description}</p>
 
                       {item.customization.notes && (
                         <p className="text-[11px] text-text-secondary italic bg-white/80 p-2 rounded-xl border border-border-default">
@@ -474,8 +525,9 @@ export default function OrderStatusPage() {
                           </span>
                         </div>
                       )}
-                    </div>
-                  )}
+                      </div>
+                    );
+                  })()}
 
                   {item.bundleComponents && item.bundleComponents.length > 0 && (
                     <div className="text-[11px] text-purple-900 bg-purple-50/70 p-2.5 rounded-xl border border-purple-100/80 space-y-1 my-1">
@@ -503,6 +555,30 @@ export default function OrderStatusPage() {
                           + {a.name} (×{a.quantity}) — {formatPrice(a.totalPrice)}
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {order.status === 'received' && item.productId && (
+                    <div className="pt-2">
+                      {item.hasReviewed ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                          ✓ Review Submitted
+                        </span>
+                      ) : item.canReview ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReviewItem({
+                              productId: item.productId,
+                              productName: item.productName,
+                              productImage: item.primaryImage,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-rose hover:text-brand-rose/80 bg-bg-accent border border-border-accent/30 px-3 py-1.5 rounded-full transition-colors cursor-pointer"
+                        >
+                          ★ Leave a Review
+                        </button>
+                      ) : null}
                     </div>
                   )}
                 </div>
@@ -673,6 +749,22 @@ export default function OrderStatusPage() {
           </div>
         </div>
       </div>
+
+      {reviewItem && order.id && (
+        <ReviewModal
+          orderId={order.id}
+          productId={reviewItem.productId}
+          productName={reviewItem.productName}
+          productImage={reviewItem.productImage}
+          orderAccessToken={token}
+          isOpen={Boolean(reviewItem)}
+          onClose={() => setReviewItem(null)}
+          onSuccess={() => {
+            setReviewItem(null);
+            loadOrder();
+          }}
+        />
+      )}
     </div>
   );
 }

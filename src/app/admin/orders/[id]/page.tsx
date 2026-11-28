@@ -12,6 +12,10 @@ import Textarea from "@/components/Textarea";
 import AlertBanner from "@/components/AlertBanner";
 import Breadcrumbs from "@/components/Breadcrumbs";
 import Skeleton from "@/components/Skeleton";
+import {
+  summarizeOrderCustomizations,
+  getCustomizationProductionStage,
+} from "@/lib/customization-order-messaging";
 
 export default function AdminOrderDetailPage({
   params,
@@ -1174,65 +1178,87 @@ export default function AdminOrderDetailPage({
       </Modal>
 
       {/* 4. Ship Order Modal */}
-      <Modal
-        isOpen={showShipModal}
-        onClose={() => setShowShipModal(false)}
-        size="md"
-        title="Ship Order"
-        description={`Enter delivery tracking details for ${order.orderNumber}.`}
-        footer={
-          <div className="flex items-center justify-end gap-3 pt-2 w-full">
-            <Button
-              variant="outline"
-              size="md"
-              type="button"
-              onClick={() => setShowShipModal(false)}
-              disabled={actionLoading}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="secondary"
-              size="md"
-              type="button"
-              onClick={() =>
-                handleTransition("shipped", {
-                  trackingNumber: trackingNumber.trim() || undefined,
-                  carrier: carrier.trim() || undefined,
-                  note: `Shipped via ${carrier.trim()} (Tracking: ${trackingNumber.trim() || "N/A"})`,
-                })
-              }
-              loading={actionLoading}
-              disabled={actionLoading}
-              className="bg-status-indigo-accent text-neutral-white hover:bg-status-indigo-accent/90"
-            >
-              Confirm Shipment
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-status-indigo-bg text-status-indigo-text flex items-center justify-center text-2xl mx-auto">
-            🚚
-          </div>
-          <div className="space-y-3">
-            <TextInput
-              label="Courier / Carrier"
-              value={carrier}
-              onChange={(e) => setCarrier(e.target.value)}
-              placeholder="e.g. GIG Logistics, DHL, Dispatch"
-              size="sm"
-            />
-            <TextInput
-              label="Tracking Number / Waybill"
-              value={trackingNumber}
-              onChange={(e) => setTrackingNumber(e.target.value)}
-              placeholder="e.g. GIG-LAG-982319"
-              size="sm"
-            />
-          </div>
-        </div>
-      </Modal>
+      {(() => {
+        const shipCustSummary = summarizeOrderCustomizations(order.items);
+        const unfinishedList = shipCustSummary.unfinishedCustomItems
+          .map(
+            (item) =>
+              `${item.productName || "Custom Item"} (${getCustomizationProductionStage(item.customization?.status).label})`
+          )
+          .join(", ");
+
+        return (
+          <Modal
+            isOpen={showShipModal}
+            onClose={() => setShowShipModal(false)}
+            size="md"
+            title="Ship Order"
+            description={`Enter delivery tracking details for ${order.orderNumber}.`}
+            footer={
+              <div className="flex items-center justify-end gap-3 pt-2 w-full">
+                <Button
+                  variant="outline"
+                  size="md"
+                  type="button"
+                  onClick={() => setShowShipModal(false)}
+                  disabled={actionLoading}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="md"
+                  type="button"
+                  onClick={() =>
+                    handleTransition("shipped", {
+                      trackingNumber: trackingNumber.trim() || undefined,
+                      carrier: carrier.trim() || undefined,
+                      note: `Shipped via ${carrier.trim()} (Tracking: ${trackingNumber.trim() || "N/A"})`,
+                    })
+                  }
+                  loading={actionLoading}
+                  disabled={actionLoading}
+                  className="bg-status-indigo-accent text-neutral-white hover:bg-status-indigo-accent/90"
+                >
+                  {shipCustSummary.hasUnfinishedCustomizations
+                    ? "Ship Anyway (Partial)"
+                    : "Confirm Shipment"}
+                </Button>
+              </div>
+            }
+          >
+            <div className="space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-status-indigo-bg text-status-indigo-text flex items-center justify-center text-2xl mx-auto">
+                🚚
+              </div>
+              {shipCustSummary.hasUnfinishedCustomizations && (
+                <AlertBanner
+                  variant="warning"
+                  size="sm"
+                  title="Unfinished Customizations Detected"
+                  description={`The following custom item(s) are not yet completed: ${unfinishedList}. Proceeding will send a Partial Shipment email letting the customer know their custom items are still in production.`}
+                />
+              )}
+              <div className="space-y-3">
+                <TextInput
+                  label="Courier / Carrier"
+                  value={carrier}
+                  onChange={(e) => setCarrier(e.target.value)}
+                  placeholder="e.g. GIG Logistics, DHL, Dispatch"
+                  size="sm"
+                />
+                <TextInput
+                  label="Tracking Number / Waybill"
+                  value={trackingNumber}
+                  onChange={(e) => setTrackingNumber(e.target.value)}
+                  placeholder="e.g. GIG-LAG-982319"
+                  size="sm"
+                />
+              </div>
+            </div>
+          </Modal>
+        );
+      })()}
 
       {/* 5. Cancel Order Modal */}
       <Modal

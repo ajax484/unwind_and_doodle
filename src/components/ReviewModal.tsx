@@ -17,6 +17,7 @@ export interface ReviewModalProps {
   productId: string;
   productName: string;
   productImage?: string | null;
+  orderAccessToken?: string | null;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -56,6 +57,7 @@ export default function ReviewModal({
   productId,
   productName,
   productImage,
+  orderAccessToken,
   isOpen,
   onClose,
   onSuccess,
@@ -114,13 +116,17 @@ export default function ReviewModal({
       } else {
         const res = await fetch('/api/reviews', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            ...(orderAccessToken ? { 'x-order-token': orderAccessToken } : {}),
+          },
           body: JSON.stringify({
             orderId,
             productId,
             rating,
             title: title.trim() || undefined,
             body: body.trim() || undefined,
+            ...(orderAccessToken ? { orderAccessToken } : {}),
           }),
         });
 

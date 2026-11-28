@@ -16,6 +16,7 @@ import { ORDER_STATUS } from '../lib/constants';
 import { dispatchTransactionalEmail } from './notification.service';
 import { createInAppNotification } from './in-app-notification.service';
 import { publishDomainEvent } from './events.service';
+import { generateOrderAccessToken } from '../lib/order-token';
 
 /**
  * Lists and filters orders for admin management with search, status filtering, payment filtering, sorting, and pagination.
@@ -1196,7 +1197,8 @@ export async function requestOrderReview(
   const effectiveCustomerName = customerName || 'Valued Customer';
   const effectiveOrderNumber = order.order_number;
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://unwindanddoodle.ubah484.dev';
-  const reviewUrl = `${appUrl}/account/orders/${effectiveOrderNumber}`;
+  const accessToken = generateOrderAccessToken(effectiveOrderNumber, customerEmail, 30);
+  const reviewUrl = `${appUrl}/order/${effectiveOrderNumber}?token=${accessToken}`;
   const now = new Date().toISOString();
 
   // 5. Dispatch review_request transactional email

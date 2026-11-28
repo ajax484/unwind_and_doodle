@@ -228,12 +228,22 @@ export async function GET(
       });
     }
 
+    const { data: existingReviews } = await supabase
+      .from('reviews')
+      .select('product_id')
+      .eq('order_id', order.id);
+
+    const reviewedProductIds = new Set(
+      (existingReviews || []).map((r: { product_id: string }) => r.product_id)
+    );
+
     const formattedItems = (orderItems || []).map((item) => {
       const prod = productMap.get(item.product_id);
       const itemAddons = addonsByItem.get(item.id) || [];
       const cust = custMap.get(item.id);
       const custAssetList = cust ? assetsByCust.get(cust.id) || [] : [];
       const themeCustRecord = themeCustByItem.get(item.id);
+      const hasReviewed = reviewedProductIds.has(item.product_id);
 
       return {
         id: item.id,
@@ -244,6 +254,8 @@ export async function GET(
         unitPrice: item.unit_price,
         totalPrice: item.total,
         primaryImage: imageMap.get(item.product_id) || null,
+        hasReviewed,
+        canReview: order.status === 'received' && !hasReviewed,
         productType: (prod?.product_type as 'physical' | 'custom' | 'bundle') || 'physical',
         bundleComponents: bundleCompsByItem.get(item.id) || [],
         customization: cust
@@ -326,6 +338,7 @@ export async function GET(
       {
         success: true,
         data: {
+          id: order.id,
           orderNumber: order.order_number,
           status: order.status,
           subtotal: order.subtotal,

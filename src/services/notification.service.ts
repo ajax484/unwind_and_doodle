@@ -20,6 +20,12 @@ import {
   recordEmailDeliveryLog,
 } from './email-settings.service';
 import { getTransportMode } from '../lib/email-transporter';
+import {
+  summarizeOrderCustomizations,
+  buildOrderConfirmationCustomizationMessage,
+  buildOrderShippedCustomizationMessage,
+  OrderCustomizationSummary,
+} from '../lib/customization-order-messaging';
 export { baseHtmlWrapper };
 
 export interface EmailNotificationPayload {
@@ -339,6 +345,73 @@ export function initializeNotificationEventHandlers(): void {
     const effectiveCustomerName = customerName || 'Valued Customer';
     const effectiveOrderNumber = orderNumber || event.aggregateId;
 
+    // Resolve customization summary for customer-facing confirmation copy
+    let customizationSummary: OrderCustomizationSummary | null = null;
+    try {
+      const supabase = getServiceSupabaseClient();
+      const orderIdLookup =
+        (payload.orderId as string) ||
+        (event.aggregateType === 'order' ? event.aggregateId : null);
+      let resolvedOrderId = orderIdLookup;
+
+      if (!resolvedOrderId && effectiveOrderNumber) {
+        const { data: ord } = await supabase
+          .from('orders')
+          .select('id')
+          .eq('order_number', effectiveOrderNumber)
+          .maybeSingle();
+        resolvedOrderId = ord?.id || null;
+      }
+
+      if (resolvedOrderId) {
+        const { data: orderItems } = await supabase
+          .from('order_items')
+          .select('id, product_name, quantity')
+          .eq('order_id', resolvedOrderId);
+
+        if (orderItems && orderItems.length > 0) {
+          const itemIds = orderItems.map((i: any) => i.id);
+          const [{ data: custRows }, { data: themeRows }] = await Promise.all([
+            supabase
+              .from('customizations')
+              .select('id, order_item_id, status')
+              .in('order_item_id', itemIds),
+            supabase
+              .from('order_item_theme_customizations')
+              .select('id, order_item_id, cover_name')
+              .in('order_item_id', itemIds),
+          ]);
+
+          const custByItem = new Map<string, any>();
+          for (const c of custRows || []) {
+            if (c.order_item_id) custByItem.set(c.order_item_id, c);
+          }
+          const themeByItem = new Map<string, any>();
+          for (const t of themeRows || []) {
+            if (t.order_item_id) themeByItem.set(t.order_item_id, t);
+          }
+
+          customizationSummary = summarizeOrderCustomizations(
+            orderItems.map((i: any) => ({
+              id: i.id,
+              productName: i.product_name,
+              quantity: i.quantity,
+              customization: custByItem.get(i.id) || null,
+              themeCustomization: themeByItem.has(i.id)
+                ? { coverName: themeByItem.get(i.id).cover_name }
+                : null,
+            }))
+          );
+        }
+      }
+    } catch (custErr) {
+      console.warn('[notification.order_confirm_customization_skipped]', custErr);
+    }
+
+    const confirmationCustMsg = customizationSummary
+      ? buildOrderConfirmationCustomizationMessage(customizationSummary)
+      : null;
+
     // Send customer confirmation email
     if (email) {
       const accessToken = generateOrderAccessToken(effectiveOrderNumber, email);
@@ -355,6 +428,10 @@ export function initializeNotificationEventHandlers(): void {
             total,
             trackingUrl,
             items,
+            hasCustomItems: customizationSummary?.hasCustomItems || false,
+            isMixedOrder: customizationSummary?.isMixedOrder || false,
+            customizationNoticeHtml: confirmationCustMsg?.html || '',
+            customizationNoticeText: confirmationCustMsg?.text || '',
           },
         },
         `notif_order_confirm_${effectiveOrderNumber}_${email}`
@@ -370,7 +447,9 @@ export function initializeNotificationEventHandlers(): void {
           recipientType: 'customer',
           recipientId: customerId,
           title: `Order #${effectiveOrderNumber} Confirmed! 🎉`,
-          message: 'Thank you for your order! We are preparing your doodle kit with care.',
+          message: customizationSummary?.hasCustomItems
+            ? 'Thank you for your order! Your custom items are queued for production — track progress anytime.'
+            : 'Thank you for your order! We are preparing your doodle kit with care.',
           type: 'success',
           category: 'order',
           link: `/order/${effectiveOrderNumber}`,
@@ -424,19 +503,88 @@ export function initializeNotificationEventHandlers(): void {
     const orderNumber = (payload.orderNumber as string) || event.aggregateId;
     const email = payload.email as string;
 
+    // Resolve customization summary so mixed/unfinished custom orders get clear split-shipment messaging
+    let shippedCustMsg: { html: string; text: string; isPartialShipment: boolean } | null = null;
+    try {
+      const supabase = getServiceSupabaseClient();
+      let resolvedOrderId =
+        (payload.orderId as string) ||
+        (event.aggregateType === 'order' ? event.aggregateId : null);
+
+      if (!resolvedOrderId && orderNumber) {
+        const { data: ord } = await supabase
+          .from('orders')
+          .select('id')
+          .eq('order_number', orderNumber)
+          .maybeSingle();
+        resolvedOrderId = ord?.id || null;
+      }
+
+      if (resolvedOrderId) {
+        const { data: orderItems } = await supabase
+          .from('order_items')
+          .select('id, product_name, quantity')
+          .eq('order_id', resolvedOrderId);
+
+        if (orderItems && orderItems.length > 0) {
+          const itemIds = orderItems.map((i: any) => i.id);
+          const [{ data: custRows }, { data: themeRows }] = await Promise.all([
+            supabase
+              .from('customizations')
+              .select('id, order_item_id, status')
+              .in('order_item_id', itemIds),
+            supabase
+              .from('order_item_theme_customizations')
+              .select('id, order_item_id, cover_name')
+              .in('order_item_id', itemIds),
+          ]);
+
+          const custByItem = new Map<string, any>();
+          for (const c of custRows || []) {
+            if (c.order_item_id) custByItem.set(c.order_item_id, c);
+          }
+          const themeByItem = new Map<string, any>();
+          for (const t of themeRows || []) {
+            if (t.order_item_id) themeByItem.set(t.order_item_id, t);
+          }
+
+          const summary = summarizeOrderCustomizations(
+            orderItems.map((i: any) => ({
+              id: i.id,
+              productName: i.product_name,
+              quantity: i.quantity,
+              customization: custByItem.get(i.id) || null,
+              themeCustomization: themeByItem.has(i.id)
+                ? { coverName: themeByItem.get(i.id).cover_name }
+                : null,
+            }))
+          );
+          shippedCustMsg = buildOrderShippedCustomizationMessage(summary);
+        }
+      }
+    } catch (custErr) {
+      console.warn('[notification.order_shipped_customization_skipped]', custErr);
+    }
+
     if (email) {
       const accessToken = generateOrderAccessToken(orderNumber, email);
       const trackingUrl = `${appUrl}/order/${orderNumber}?token=${accessToken}`;
+      const isPartialShipment = Boolean(shippedCustMsg?.isPartialShipment);
 
       await dispatchTransactionalEmail(
         {
           to: email,
-          subject: `Your Order #${orderNumber} Has Shipped! 🚚 — Unwind and Doodle`,
+          subject: isPartialShipment
+            ? `Partial Shipment: Order #${orderNumber} Update 🚚 — Unwind and Doodle`
+            : `Your Order #${orderNumber} Has Shipped! 🚚 — Unwind and Doodle`,
           template: 'order_shipped',
           data: {
             orderNumber,
             trackingUrl,
             deliveryAddress: payload.deliveryAddress,
+            isPartialShipment,
+            customizationNoticeHtml: shippedCustMsg?.html || '',
+            customizationNoticeText: shippedCustMsg?.text || '',
           },
         },
         `notif_order_shipped_${event.id}`
@@ -452,8 +600,12 @@ export function initializeNotificationEventHandlers(): void {
         await createInAppNotification(supabase, {
           recipientType: 'customer',
           recipientId: customerId,
-          title: `Order #${orderNumber} Shipped! 🚚`,
-          message: 'Your doodle kit is on its way. Track your package anytime.',
+          title: shippedCustMsg?.isPartialShipment
+            ? `Order #${orderNumber} Partially Shipped 🚚`
+            : `Order #${orderNumber} Shipped! 🚚`,
+          message: shippedCustMsg?.isPartialShipment
+            ? 'Your ready-to-ship items are on the way! Your custom items are still in production.'
+            : 'Your doodle kit is on its way. Track your package anytime.',
           type: 'info',
           category: 'order',
           link: `/order/${orderNumber}`,
@@ -635,7 +787,9 @@ export function initializeNotificationEventHandlers(): void {
 
     const effectiveCustomerName = customerName || 'Valued Customer';
     const effectiveOrderNumber = orderNumber || event.aggregateId;
-    const reviewUrl = `${appUrl}/account/orders/${effectiveOrderNumber}`;
+    const reviewUrl = customerEmail
+      ? `${appUrl}/order/${effectiveOrderNumber}?token=${generateOrderAccessToken(effectiveOrderNumber, customerEmail, 30)}`
+      : `${appUrl}/account/orders/${effectiveOrderNumber}`;
 
     // EML-AUTO-4: Ensure review request fires at most once per order (DB-backed idempotency)
     let alreadyReviewRequested = false;
