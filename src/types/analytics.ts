@@ -212,3 +212,46 @@ export interface CheckoutAnalyticsData {
     providerBreakdown: ProviderRevenueItem[];
   };
 }
+
+export const FUNNEL_EVENT_TYPES = [
+  'product_viewed',
+  'added_to_cart',
+  'checkout_started',
+  'payment_initiated',
+  'purchase_completed',
+] as const;
+
+export type FunnelEventType = (typeof FUNNEL_EVENT_TYPES)[number];
+
+export interface FunnelStageMetric {
+  stage: FunnelEventType;
+  label: string;
+  eventsCount: number;
+  uniqueSessions: number;
+  conversionFromPrevious: number | null; // percentage (0-100), null for first stage
+  dropOffFromPrevious: number | null;    // percentage (0-100), null for first stage
+  conversionFromTop: number;             // percentage (0-100) relative to product_viewed
+}
+
+export interface FunnelProductBreakdownItem {
+  productId: string;
+  productName: string;
+  views: number;
+  addToCarts: number;
+  viewToCartRate: number;
+}
+
+export interface FunnelAnalyticsData {
+  stages: FunnelStageMetric[];
+  summary: {
+    totalProductViews: number;
+    totalAddToCarts: number;
+    totalCheckoutsStarted: number;
+    totalPaymentsInitiated: number;
+    totalPurchasesCompleted: number;
+    overallConversionRate: number; // product_viewed -> purchase_completed (unique sessions %)
+    cartToCheckoutRate: number;
+    checkoutToPurchaseRate: number;
+  };
+  topViewedProducts: FunnelProductBreakdownItem[];
+}

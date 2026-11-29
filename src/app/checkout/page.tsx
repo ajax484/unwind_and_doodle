@@ -10,6 +10,7 @@ import { getCartHeaders, setClientCartSessionId, dispatchCartUpdated } from '@/l
 import DeliveryLocationPicker from '@/components/DeliveryLocationPicker';
 import { toast } from 'sonner';
 import { trackInitiateCheckout } from '@/lib/meta-pixel';
+import { trackFunnelEvent, getOrCreateFunnelSessionId } from '@/lib/funnel-client';
 
 interface DeliveryLocation {
   id: string;
@@ -87,6 +88,10 @@ export default function CheckoutPage() {
             value: cartJson.data.subtotal,
             currency: 'NGN',
             content_ids: cartJson.data.items?.map((item: CartItemDetail) => item.productId),
+          });
+          trackFunnelEvent('checkout_started', {
+            value: cartJson.data.subtotal,
+            metadata: { itemCount: cartJson.data.itemCount || cartJson.data.items?.length || 0 },
           });
         }
 
@@ -352,7 +357,10 @@ export default function CheckoutPage() {
 
       const res = await fetch('/api/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-funnel-session-id': getOrCreateFunnelSessionId(),
+        },
         body: JSON.stringify(payload),
       });
 

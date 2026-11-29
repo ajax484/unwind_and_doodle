@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { CheckoutRequestSchema } from '@/types/checkout';
 import { processCheckout } from '@/services/checkout.service';
 import { getServiceSupabaseClient } from '@/lib/supabase/client';
+import { recordFunnelEvent } from '@/services/funnel.service';
 import {
   classifyCheckoutReasonCode,
   logCheckoutError,
@@ -63,6 +64,24 @@ export async function POST(req: NextRequest) {
       statusCode: 201,
       durationMs: Date.now() - startedAt,
     });
+
+    // Record authoritative server-side payment_initiated funnel event (non-blocking)
+    const funnelSessionId =
+      req.headers.get('x-funnel-session-id') ||
+      (typeof (rawBody as Record<string, unknown>)?.sessionId === 'string'
+        ? ((rawBody as Record<string, unknown>).sessionId as string)
+        : null) ||
+      result.orderId;
+    recordFunnelEvent(supabase, {
+      sessionId: funnelSessionId,
+      eventType: 'payment_initiated',
+      orderId: result.orderId,
+      value: result.pricing?.total ?? null,
+      metadata: {
+        provider: result.provider,
+        orderNumber: result.orderNumber,
+      },
+    }).catch(() => {});
 
     const res = NextResponse.json(
       {

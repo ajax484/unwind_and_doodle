@@ -94,7 +94,7 @@ Audited on `2026-11-22` (`npx tsc --noEmit` passing; `1,077 / 1,079` Vitest test
 - [x] **Customer-Facing Status & Notifications:** Keep existing order statuses + `customizations` queue, and update customer-facing order tracking pages and transactional emails to clearly reflect customization production progress (e.g., showing production status for customized items vs. standard dispatch for regular items, avoiding premature delivery messages on mixed orders).
 
 ### 3.3 Funnel Reporting (`TRK-1`)
-- [ ] **Admin Funnel Report:** Verify/surface end-to-end funnel events (`product_viewed`, `added_to_cart`, `checkout_started`, `payment_initiated`, `purchase_completed`) in `/admin/analytics`.
+- [x] **Admin Funnel Report:** Verify/surface end-to-end funnel events (`product_viewed`, `added_to_cart`, `checkout_started`, `payment_initiated`, `purchase_completed`) in `/admin/analytics`.
 
 ### 3.4 Colored by You Gallery & Exploratory Features (`REV-5`, `FUT`)
 - [ ] **REV-5 (Colored by You Gallery):** Add customer-submitted colored pages gallery (image, optional caption, linked product, customer first name only, mandatory permission flag) with admin moderation flow.

@@ -19,9 +19,10 @@ import {
   CustomerAnalyticsData,
   InventoryAnalyticsData,
   CheckoutAnalyticsData,
+  FunnelAnalyticsData,
 } from '@/types/analytics';
 
-type ActiveTab = 'overview' | 'products' | 'customers' | 'inventory' | 'checkout';
+type ActiveTab = 'overview' | 'funnel' | 'products' | 'customers' | 'inventory' | 'checkout';
 
 export default function AdminAnalyticsPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
@@ -34,6 +35,7 @@ export default function AdminAnalyticsPage() {
 
   // Data states per tab
   const [overviewData, setOverviewData] = useState<AnalyticsOverviewData | null>(null);
+  const [funnelData, setFunnelData] = useState<FunnelAnalyticsData | null>(null);
   const [productData, setProductData] = useState<ProductAnalyticsData | null>(null);
   const [customerData, setCustomerData] = useState<CustomerAnalyticsData | null>(null);
   const [inventoryData, setInventoryData] = useState<InventoryAnalyticsData | null>(null);
@@ -58,6 +60,7 @@ export default function AdminAnalyticsPage() {
       }
 
       if (activeTab === 'overview') setOverviewData(json.data);
+      if (activeTab === 'funnel') setFunnelData(json.data);
       if (activeTab === 'products') setProductData(json.data);
       if (activeTab === 'customers') setCustomerData(json.data);
       if (activeTab === 'inventory') setInventoryData(json.data);
@@ -102,6 +105,7 @@ export default function AdminAnalyticsPage() {
 
   const TABS: { id: ActiveTab; label: string; icon: string }[] = [
     { id: 'overview', label: 'Overview', icon: '📊' },
+    { id: 'funnel', label: 'Conversion Funnel', icon: '🔻' },
     { id: 'products', label: 'Products', icon: '🎨' },
     { id: 'customers', label: 'Customers', icon: '👥' },
     { id: 'inventory', label: 'Inventory', icon: '📋' },
@@ -826,6 +830,155 @@ export default function AdminAnalyticsPage() {
                     <tr>
                       <td colSpan={3} className="py-8 text-center text-text-tertiary">
                         No payment provider data recorded in this period
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* TAB 6: CONVERSION FUNNEL */}
+      {activeTab === 'funnel' && (
+        <div className="space-y-8 animate-in fade-in duration-300">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <AnalyticsKpiCard
+              title="View → Purchase"
+              value={funnelData?.summary.overallConversionRate || 0}
+              format="percentage"
+              icon="🎯"
+              loading={loading}
+            />
+            <AnalyticsKpiCard
+              title="Cart → Checkout"
+              value={funnelData?.summary.cartToCheckoutRate || 0}
+              format="percentage"
+              icon="🛒"
+              loading={loading}
+            />
+            <AnalyticsKpiCard
+              title="Checkout → Purchase"
+              value={funnelData?.summary.checkoutToPurchaseRate || 0}
+              format="percentage"
+              icon="💳"
+              loading={loading}
+            />
+            <AnalyticsKpiCard
+              title="Completed Purchases"
+              value={funnelData?.summary.totalPurchasesCompleted || 0}
+              icon="✅"
+              loading={loading}
+            />
+          </div>
+
+          {/* 5-Stage Conversion Funnel */}
+          <div className="p-6 rounded-3xl bg-bg-surface border border-border-default shadow-xs space-y-5">
+            <h3 className="text-sm font-bold font-heading text-text-primary">
+              End-to-End Conversion Funnel
+            </h3>
+
+            {loading ? (
+              <div className="space-y-3">
+                {[1, 2, 3, 4, 5].map((i) => (
+                  <div key={i} className="h-14 rounded-2xl bg-bg-subtle animate-pulse" />
+                ))}
+              </div>
+            ) : funnelData && funnelData.stages.length > 0 ? (
+              <div className="space-y-3">
+                {funnelData.stages.map((stage, idx) => {
+                  const maxSessions = Math.max(
+                    1,
+                    ...funnelData.stages.map((s) => s.uniqueSessions)
+                  );
+                  const barWidth = Math.max(
+                    stage.uniqueSessions > 0 ? 6 : 0,
+                    Math.round((stage.uniqueSessions / maxSessions) * 100)
+                  );
+
+                  return (
+                    <div
+                      key={stage.stage}
+                      className="p-4 rounded-2xl border border-border-default bg-white space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full bg-rose-50 text-brand-rose font-bold text-[11px] flex items-center justify-center">
+                            {idx + 1}
+                          </span>
+                          <span className="font-bold text-text-primary">{stage.label}</span>
+                          <span className="text-[11px] text-text-tertiary">
+                            ({stage.eventsCount} events)
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <span className="font-bold text-text-primary">
+                            {stage.uniqueSessions.toLocaleString()} sessions
+                          </span>
+                          {stage.conversionFromPrevious !== null && (
+                            <Badge variant="brand" size="sm">
+                              {stage.conversionFromPrevious}% step conv.
+                            </Badge>
+                          )}
+                          {stage.dropOffFromPrevious !== null && stage.dropOffFromPrevious > 0 && (
+                            <span className="text-[11px] font-semibold text-status-danger-accent">
+                              -{stage.dropOffFromPrevious}% drop-off
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="w-full h-2.5 rounded-full bg-bg-subtle overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-brand-rose transition-all duration-300"
+                          style={{ width: `${barWidth}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-xs text-text-tertiary py-8 text-center">
+                No funnel events recorded in this period
+              </p>
+            )}
+          </div>
+
+          {/* Top Viewed Products Breakdown */}
+          <div className="p-6 rounded-3xl bg-bg-surface border border-border-default shadow-xs space-y-4">
+            <h3 className="text-sm font-bold font-heading text-text-primary">
+              Top Viewed Products &amp; Add-to-Cart Rate
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-border-default text-text-tertiary uppercase text-[10px]">
+                    <th className="pb-3 pl-2">Product</th>
+                    <th className="pb-3 text-right">Views</th>
+                    <th className="pb-3 text-right">Add to Carts</th>
+                    <th className="pb-3 text-right pr-2">View → Cart</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-default font-medium text-text-secondary">
+                  {funnelData?.topViewedProducts && funnelData.topViewedProducts.length > 0 ? (
+                    funnelData.topViewedProducts.map((item) => (
+                      <tr key={item.productId} className="hover:bg-bg-subtle/80 transition-colors">
+                        <td className="py-3.5 pl-2 font-bold text-text-primary">
+                          {item.productName}
+                        </td>
+                        <td className="py-3.5 text-right">{item.views}</td>
+                        <td className="py-3.5 text-right">{item.addToCarts}</td>
+                        <td className="py-3.5 text-right pr-2 font-bold text-action-primary">
+                          {item.viewToCartRate}%
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={4} className="py-8 text-center text-text-tertiary">
+                        No product view events recorded in this period
                       </td>
                     </tr>
                   )}

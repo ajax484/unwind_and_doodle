@@ -1905,6 +1905,45 @@ export type Database = {
           },
         ];
       };
+      funnel_events: {
+        Row: {
+          created_at: string;
+          customer_id: string | null;
+          event_type: string;
+          id: string;
+          metadata: Json;
+          order_id: string | null;
+          organization_id: string;
+          product_id: string | null;
+          session_id: string;
+          value: number | null;
+        };
+        Insert: {
+          created_at?: string;
+          customer_id?: string | null;
+          event_type: string;
+          id?: string;
+          metadata?: Json;
+          order_id?: string | null;
+          organization_id: string;
+          product_id?: string | null;
+          session_id: string;
+          value?: number | null;
+        };
+        Update: {
+          created_at?: string;
+          customer_id?: string | null;
+          event_type?: string;
+          id?: string;
+          metadata?: Json;
+          order_id?: string | null;
+          organization_id?: string;
+          product_id?: string | null;
+          session_id?: string;
+          value?: number | null;
+        };
+        Relationships: [];
+      };
       organization_invitations: {
         Row: {
           accepted_at: string | null;

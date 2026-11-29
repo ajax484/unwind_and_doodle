@@ -26,6 +26,7 @@ import {
   buildOrderShippedCustomizationMessage,
   OrderCustomizationSummary,
 } from '../lib/customization-order-messaging';
+import { recordFunnelEvent } from './funnel.service';
 export { baseHtmlWrapper };
 
 export interface EmailNotificationPayload {
@@ -411,6 +412,27 @@ export function initializeNotificationEventHandlers(): void {
     const confirmationCustMsg = customizationSummary
       ? buildOrderConfirmationCustomizationMessage(customizationSummary)
       : null;
+
+    // Record authoritative purchase_completed funnel event (idempotent per order)
+    if (event.eventType === 'payment.completed' || event.eventType === 'order.pending') {
+      try {
+        const supabase = getServiceSupabaseClient();
+        const purchaseOrderId =
+          (payload.orderId as string) ||
+          (event.aggregateType === 'order' ? event.aggregateId : null);
+        await recordFunnelEvent(supabase, {
+          organizationId: orgId,
+          sessionId: customerId || effectiveOrderNumber,
+          customerId,
+          eventType: 'purchase_completed',
+          orderId: purchaseOrderId,
+          value: total ?? null,
+          metadata: { orderNumber: effectiveOrderNumber, orderSource },
+        });
+      } catch {
+        // Non-blocking funnel analytics
+      }
+    }
 
     // Send customer confirmation email
     if (email) {

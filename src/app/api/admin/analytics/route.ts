@@ -10,6 +10,7 @@ import {
   getAnalyticsInventory,
   getAnalyticsCheckout,
 } from '@/services/analytics.service';
+import { getAnalyticsFunnel } from '@/services/funnel.service';
 import { resolveAnalyticsDateRange, getAdaptiveInterval } from '@/lib/date-utils';
 import { AnalyticsDateRangePreset } from '@/types/analytics';
 
@@ -68,6 +69,10 @@ export async function GET(req: NextRequest) {
 
       case 'checkout':
         data = await getAnalyticsCheckout(supabase, queryOptions);
+        break;
+
+      case 'funnel':
+        data = await getAnalyticsFunnel(supabase, queryOptions);
         break;
 
       default:

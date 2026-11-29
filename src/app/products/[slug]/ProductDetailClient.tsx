@@ -14,6 +14,7 @@ import { Tabs } from '@/components/Tabs';
 import { toast } from 'sonner';
 import { RichTextContent } from '@/components/RichTextContent';
 import { trackViewContent, trackAddToCart } from '@/lib/meta-pixel';
+import { trackFunnelEvent } from '@/lib/funnel-client';
 import TestimonialCard from '@/components/TestimonialCard';
 import RatingStars from '@/components/RatingStars';
 
@@ -63,6 +64,10 @@ export default function ProductDetailClient({ initialSlug, initialProduct }: Pro
         content_ids: [prod.id],
         value: prod.price,
         currency: 'NGN',
+      });
+      trackFunnelEvent('product_viewed', {
+        productId: prod.id,
+        value: prod.price,
       });
 
       if (prod.supportsThemeCustomization) {
@@ -238,6 +243,11 @@ export default function ProductDetailClient({ initialSlug, initialProduct }: Pro
         content_ids: [product.id],
         value: product.price * quantity,
         currency: 'NGN',
+      });
+      trackFunnelEvent('added_to_cart', {
+        productId: product.id,
+        value: product.price * quantity,
+        metadata: { quantity },
       });
       toast.success(`${product.name} added to your cart!`, {
         action: {
