@@ -135,6 +135,7 @@ export const CANONICAL_SUPPORT_LINKS: FooterLinkItem[] = [
 
 export const CANONICAL_ABOUT_LINKS: FooterLinkItem[] = [
   { label: 'Our Story', href: '/about' },
+  { label: 'Colored by You', href: '/gallery' },
   { label: 'Customization', href: '/products?category=customized-books' },
   { label: 'Reviews', href: '/#reviews' },
   { label: 'Delivery Info', href: '/delivery' },

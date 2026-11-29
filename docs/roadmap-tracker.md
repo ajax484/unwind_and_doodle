@@ -97,7 +97,7 @@ Audited on `2026-11-22` (`npx tsc --noEmit` passing; `1,077 / 1,079` Vitest test
 - [x] **Admin Funnel Report:** Verify/surface end-to-end funnel events (`product_viewed`, `added_to_cart`, `checkout_started`, `payment_initiated`, `purchase_completed`) in `/admin/analytics`.
 
 ### 3.4 Colored by You Gallery & Exploratory Features (`REV-5`, `FUT`)
-- [ ] **REV-5 (Colored by You Gallery):** Add customer-submitted colored pages gallery (image, optional caption, linked product, customer first name only, mandatory permission flag) with admin moderation flow.
+- [x] **REV-5 (Colored by You Gallery):** Add customer-submitted colored pages gallery (image, optional caption, linked product, customer first name only, mandatory permission flag) with admin moderation flow.
 - [ ] **FUT (Shop by Mood / Occasion):** Lightweight curated collections via simple product tagging (e.g., *"I need some quiet"*, *"Girls' Night In"*, *"Date Night In"*, *"Solo Sunday"*, *"Gift"*).
 - [ ] **FUT (Product Demonstrations & Activity Ideas):** Optional lightweight CMS content blocks on product detail pages showing how to enjoy game books/journals.
 

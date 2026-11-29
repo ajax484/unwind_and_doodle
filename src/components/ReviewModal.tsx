@@ -73,6 +73,11 @@ export default function ReviewModal({
   const [rating, setRating] = useState<number>(initialRating);
   const [title, setTitle] = useState(initialTitle);
   const [body, setBody] = useState(initialBody);
+  const [uploadedImages, setUploadedImages] = useState<
+    Array<{ storagePath: string; imageUrl: string; mimeType?: string; fileSize?: number }>
+  >([]);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [galleryConsent, setGalleryConsent] = useState(false);
   const [internalState, setInternalState] = useState<ReviewModalState>('default');
   const [error, setError] = useState<string | null>(null);
 
@@ -82,10 +87,46 @@ export default function ReviewModal({
       setRating(initialRating);
       setTitle(initialTitle);
       setBody(initialBody);
+      setUploadedImages([]);
+      setGalleryConsent(false);
       setInternalState('default');
       setError(null);
     }
   }, [isOpen, initialRating, initialTitle, initialBody]);
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (uploadedImages.length >= 3) {
+      setError('You can attach up to 3 photos per review.');
+      return;
+    }
+    try {
+      setUploadingImage(true);
+      setError(null);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/gallery/upload', { method: 'POST', body: fd });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to upload photo');
+      }
+      setUploadedImages((prev) => [
+        ...prev,
+        {
+          storagePath: json.data.storagePath,
+          imageUrl: json.data.imageUrl,
+          mimeType: json.data.mimeType,
+          fileSize: json.data.fileSize,
+        },
+      ]);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to upload photo');
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
 
   const effectiveState = controlledState || internalState;
   const isLoading = effectiveState === 'loading';
@@ -126,6 +167,8 @@ export default function ReviewModal({
             rating,
             title: title.trim() || undefined,
             body: body.trim() || undefined,
+            images: uploadedImages.length > 0 ? uploadedImages : undefined,
+            galleryConsent: uploadedImages.length > 0 ? galleryConsent : false,
             ...(orderAccessToken ? { orderAccessToken } : {}),
           }),
         });
@@ -375,6 +418,70 @@ export default function ReviewModal({
             maxLength={2000}
             data-testid="review-body-textarea"
           />
+
+          {/* Optional Photos + Colored by You Gallery Consent */}
+          <div className="space-y-2.5 pt-1">
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-heading font-semibold text-text-primary">
+                Photos <span className="text-text-tertiary font-normal">(Optional, up to 3)</span>
+              </label>
+              {uploadedImages.length < 3 && (
+                <label className="text-xs font-semibold text-brand-rose hover:underline cursor-pointer">
+                  {uploadingImage ? 'Uploading...' : '+ Add Photo'}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleImageUpload}
+                    disabled={isLoading || uploadingImage}
+                    className="hidden"
+                  />
+                </label>
+              )}
+            </div>
+
+            {uploadedImages.length > 0 && (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {uploadedImages.map((img, idx) => (
+                    <div
+                      key={img.storagePath || idx}
+                      className="relative w-14 h-14 rounded-xl overflow-hidden border border-border-default bg-bg-subtle"
+                    >
+                      <img
+                        src={img.imageUrl}
+                        alt={`Review photo ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setUploadedImages((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label="Remove photo"
+                        className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/75 text-white text-[10px] flex items-center justify-center cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <label className="flex items-start gap-2 text-xs text-text-secondary cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={galleryConsent}
+                    onChange={(e) => setGalleryConsent(e.target.checked)}
+                    disabled={isLoading}
+                    className="mt-0.5 rounded border-border-default text-brand-rose focus:ring-brand-rose"
+                  />
+                  <span>
+                    Allow Unwind &amp; Doodle to feature my photos in the{' '}
+                    <strong className="text-text-primary">Colored by You</strong> gallery (first name only).
+                  </span>
+                </label>
+              </div>
+            )}
+          </div>
         </form>
       )}
     </Modal>

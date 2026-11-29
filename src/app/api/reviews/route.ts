@@ -3,6 +3,7 @@ import { getAuthenticatedCustomer } from '@/lib/auth-helpers';
 import { getServiceSupabaseClient } from '@/lib/supabase/client';
 import { verifyOrderAccessToken } from '@/lib/order-token';
 import { submitReview, getProductReviews, getCustomerReviews, getStoreReviews } from '@/services/review.service';
+import { createGallerySubmissionsFromReview } from '@/services/gallery.service';
 import { z } from 'zod';
 
 const SubmitReviewSchema = z.object({
@@ -12,10 +13,12 @@ const SubmitReviewSchema = z.object({
   title: z.string().max(150).optional().nullable(),
   body: z.string().max(2000).optional().nullable(),
   orderAccessToken: z.string().min(1).optional().nullable(),
+  galleryConsent: z.boolean().optional().default(false),
   images: z
     .array(
       z.object({
         storagePath: z.string().min(1),
+        imageUrl: z.string().optional(),
         fileSize: z.number().optional(),
         mimeType: z.string().optional(),
       })
@@ -94,6 +97,33 @@ export async function POST(req: NextRequest) {
       resolvedCustomerId,
       parsed.data
     );
+
+    // If customer consented to sharing review photos in the Colored by You gallery, queue pending submissions
+    if (parsed.data.galleryConsent && parsed.data.images && parsed.data.images.length > 0) {
+      try {
+        await supabase
+          .from('reviews')
+          .update({ gallery_consent: true } as any)
+          .eq('id', review.id);
+
+        const { data: customerRow } = await supabase
+          .from('customers')
+          .select('first_name')
+          .eq('id', resolvedCustomerId)
+          .maybeSingle();
+
+        await createGallerySubmissionsFromReview(supabase, {
+          reviewId: review.id,
+          productId: parsed.data.productId,
+          customerId: resolvedCustomerId,
+          firstName: customerRow?.first_name || 'Customer',
+          caption: parsed.data.title || parsed.data.body || null,
+          images: parsed.data.images,
+        });
+      } catch (galleryErr) {
+        console.warn('[reviews.gallery_consent_queue_failed]', galleryErr);
+      }
+    }
 
     return NextResponse.json({
       success: true,

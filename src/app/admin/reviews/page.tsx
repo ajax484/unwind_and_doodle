@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminReviewListItem, AdminReviewSummaryKPIs } from '@/types/admin-review-customization';
 import { toast } from 'sonner';
 import { CreateManualReviewModal } from '@/components/admin/reviews/CreateManualReviewModal';
+import { AdminGalleryModeration } from '@/components/admin/reviews/AdminGalleryModeration';
 
 export default function AdminReviewsPage() {
   const router = useRouter();
@@ -31,6 +32,9 @@ export default function AdminReviewsPage() {
   const [error, setError] = useState<string | null>(null);
   const [moderatingId, setModeratingId] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<'reviews' | 'gallery'>(
+    searchParams.get('tab') === 'gallery' ? 'gallery' : 'reviews'
+  );
 
   // Filters
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
@@ -151,24 +155,51 @@ export default function AdminReviewsPage() {
     <div className="space-y-6">
       {/* 1. Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold font-heading text-slate-900 tracking-tight">
-            Customer Reviews Moderation
-          </h2>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Review customer feedback, approve verified ratings for the storefront, and remove inappropriate content.
-          </p>
-        </div>
+        <h2 className="text-2xl font-bold font-heading text-slate-900 tracking-tight">
+          Reviews &amp; Gallery
+        </h2>
+        {activeTab === 'reviews' && (
+          <button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0 self-start sm:self-auto"
+          >
+            <span>+</span>
+            <span>Add Review</span>
+          </button>
+        )}
+      </div>
+
+      {/* Section Tabs */}
+      <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
         <button
           type="button"
-          onClick={() => setIsCreateModalOpen(true)}
-          className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors shrink-0 self-start sm:self-auto"
+          onClick={() => setActiveTab('reviews')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            activeTab === 'reviews'
+              ? 'bg-rose-50 text-rose-600'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
         >
-          <span>+</span>
-          <span>Add Review</span>
+          Product Reviews
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('gallery')}
+          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            activeTab === 'gallery'
+              ? 'bg-rose-50 text-rose-600'
+              : 'text-slate-600 hover:bg-slate-50'
+          }`}
+        >
+          Colored by You Gallery
         </button>
       </div>
 
+      {activeTab === 'gallery' ? (
+        <AdminGalleryModeration />
+      ) : (
+        <>
       {/* 2. Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-1">
@@ -540,6 +571,8 @@ export default function AdminReviewsPage() {
           toast.success('Review created');
         }}
       />
+        </>
+      )}
     </div>
   );
 }

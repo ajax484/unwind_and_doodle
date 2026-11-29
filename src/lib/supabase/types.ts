@@ -1905,6 +1905,66 @@ export type Database = {
           },
         ];
       };
+      colored_gallery_submissions: {
+        Row: {
+          caption: string | null;
+          created_at: string;
+          customer_id: string | null;
+          first_name: string;
+          id: string;
+          image_url: string;
+          moderated_at: string | null;
+          moderated_by: string | null;
+          moderation_note: string | null;
+          organization_id: string;
+          permission_granted: boolean;
+          product_id: string | null;
+          review_id: string | null;
+          source: string;
+          status: string;
+          storage_path: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          caption?: string | null;
+          created_at?: string;
+          customer_id?: string | null;
+          first_name: string;
+          id?: string;
+          image_url: string;
+          moderated_at?: string | null;
+          moderated_by?: string | null;
+          moderation_note?: string | null;
+          organization_id: string;
+          permission_granted: boolean;
+          product_id?: string | null;
+          review_id?: string | null;
+          source?: string;
+          status?: string;
+          storage_path?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          caption?: string | null;
+          created_at?: string;
+          customer_id?: string | null;
+          first_name?: string;
+          id?: string;
+          image_url?: string;
+          moderated_at?: string | null;
+          moderated_by?: string | null;
+          moderation_note?: string | null;
+          organization_id?: string;
+          permission_granted?: boolean;
+          product_id?: string | null;
+          review_id?: string | null;
+          source?: string;
+          status?: string;
+          storage_path?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       funnel_events: {
         Row: {
           created_at: string;
