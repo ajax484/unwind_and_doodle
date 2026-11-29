@@ -57,7 +57,7 @@ export async function requireOrganizationMember(
     throw new Error('Authentication required: Missing user ID');
   }
 
-  // 1. Query organization_members for this user
+  // 1. Query organization_members for this user (with fallback if PostgREST schema cache is reloading)
   let query = supabase
     .from('organization_members')
     .select('id, organization_id, user_id, role, allowed_areas, is_active, display_name, email')
@@ -67,7 +67,20 @@ export async function requireOrganizationMember(
     query = query.eq('organization_id', requestedOrgId.trim());
   }
 
-  const { data: members, error: memberError } = await query;
+  let { data: members, error: memberError } = await query;
+
+  if (memberError && (memberError.message?.includes('schema cache') || memberError.message?.includes('does not exist'))) {
+    let fallbackQuery = supabase
+      .from('organization_members')
+      .select('id, organization_id, user_id, role')
+      .eq('user_id', userId.trim());
+    if (requestedOrgId && requestedOrgId.trim()) {
+      fallbackQuery = fallbackQuery.eq('organization_id', requestedOrgId.trim());
+    }
+    const fallbackRes = await fallbackQuery;
+    members = fallbackRes.data as any;
+    memberError = fallbackRes.error;
+  }
 
   if (memberError) {
     throw new Error(`Failed to verify authorization: ${memberError.message}`);

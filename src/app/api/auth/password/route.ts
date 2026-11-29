@@ -42,15 +42,27 @@ export async function POST(req: NextRequest) {
 
     const user = authData.user;
 
-    // Check organization membership
-    const { data: members } = await supabase
+    // Check organization membership (with fallback if PostgREST schema cache is still reloading new columns)
+    let member: any = null;
+    const { data: members, error: memberError } = await supabase
       .from('organization_members')
       .select('id, organization_id, user_id, role, is_active')
       .eq('user_id', user.id)
       .limit(1);
 
-    const isOrgMember = members && members.length > 0;
-    const member = isOrgMember ? (members[0] as any) : null;
+    if (memberError) {
+      console.warn('[auth.password] Extended membership query failed, falling back to core columns:', memberError.message);
+      const { data: fallbackMembers } = await supabase
+        .from('organization_members')
+        .select('id, organization_id, user_id, role')
+        .eq('user_id', user.id)
+        .limit(1);
+      member = fallbackMembers && fallbackMembers.length > 0 ? fallbackMembers[0] : null;
+    } else {
+      member = members && members.length > 0 ? members[0] : null;
+    }
+
+    const isOrgMember = Boolean(member);
     const isDisabledMember = Boolean(member && member.is_active === false);
 
     // 3. Handle Admin Explicit Intent

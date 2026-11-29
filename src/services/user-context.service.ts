@@ -214,11 +214,21 @@ export async function getAuthenticatedUserContext(
     };
 
     // 3. Check for Organization Membership (Merchant/Admin context)
-    const { data: members, error: memberError } = await supabase
+    let { data: members, error: memberError } = await supabase
       .from('organization_members')
       .select('id, organization_id, user_id, role, allowed_areas, is_active')
       .eq('user_id', authUser.id)
       .limit(1);
+
+    if (memberError) {
+      const fallbackRes = await supabase
+        .from('organization_members')
+        .select('id, organization_id, user_id, role')
+        .eq('user_id', authUser.id)
+        .limit(1);
+      members = fallbackRes.data as any;
+      memberError = fallbackRes.error;
+    }
 
     if (!memberError && members && members.length > 0 && (members[0] as any).is_active !== false) {
       const member = members[0];
