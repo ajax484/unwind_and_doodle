@@ -118,9 +118,9 @@ describe('Payment Revalidation Subsystem', () => {
       const updatedPayment = mockSupabase._store.payments.find((p) => p.id === paymentId);
       expect(updatedPayment?.status).toBe(PAYMENT_STATUS.SUCCESSFUL);
 
-      // Verify order updated to pending
+      // Verify order updated to confirmed
       const updatedOrder = mockSupabase._store.orders.find((o) => o.id === orderId);
-      expect(updatedOrder?.status).toBe(ORDER_STATUS.PENDING);
+      expect(updatedOrder?.status).toBe(ORDER_STATUS.CONFIRMED);
 
       // Verify reservation committed
       const reservation = mockSupabase._store.inventory_reservations.find((r) => r.id === 'res-reval-01');

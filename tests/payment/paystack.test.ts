@@ -299,9 +299,9 @@ describe('Paystack Payment Integration, Verification & Webhook Handling', () => 
       const payment = mockSupabase._store.payments.find((p) => p.id === paymentId);
       expect(payment.status).toBe(PAYMENT_STATUS.SUCCESSFUL);
 
-      // Verify order status set to 'pending' (NOT confirmed)
+      // Verify order status set to 'confirmed'
       const order = mockSupabase._store.orders.find((o) => o.id === orderId);
-      expect(order.status).toBe(ORDER_STATUS.PENDING);
+      expect(order.status).toBe(ORDER_STATUS.CONFIRMED);
 
       // Verify reservation committed (inventory quantity deducted from 10 to 8, reserved from 2 to 0)
       const inv = mockSupabase._store.inventory.find((i) => i.warehouse_id === warehouseId);
@@ -314,7 +314,7 @@ describe('Paystack Payment Integration, Verification & Webhook Handling', () => 
       // Verify order_status_history created
       const history = mockSupabase._store.order_status_history.find((h) => h.order_id === orderId);
       expect(history).toBeDefined();
-      expect(history.status).toBe(ORDER_STATUS.PENDING);
+      expect(history.status).toBe(ORDER_STATUS.CONFIRMED);
 
       // Verify audit_logs created
       const auditLog = mockSupabase._store.audit_logs.find((a) => a.entity_id === paymentId);

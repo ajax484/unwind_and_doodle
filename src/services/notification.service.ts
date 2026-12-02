@@ -270,7 +270,7 @@ export function initializeNotificationEventHandlers(): void {
 
   const { appUrl } = getConfig();
 
-  // 1. Order Confirmation (on order.pending or payment.completed)
+  // 1. Order Confirmation (on order.pending, order.confirmed, or payment.completed)
   const handleOrderConfirmation = async (event: {
     id: string;
     eventType: string;
@@ -414,7 +414,11 @@ export function initializeNotificationEventHandlers(): void {
       : null;
 
     // Record authoritative purchase_completed funnel event (idempotent per order)
-    if (event.eventType === 'payment.completed' || event.eventType === 'order.pending') {
+    if (
+      event.eventType === 'payment.completed' ||
+      event.eventType === 'order.pending' ||
+      event.eventType === 'order.confirmed'
+    ) {
       try {
         const supabase = getServiceSupabaseClient();
         const purchaseOrderId =
@@ -517,6 +521,7 @@ export function initializeNotificationEventHandlers(): void {
 
   registerDomainEventHandler('order.created', handleOrderConfirmation);
   registerDomainEventHandler('order.pending', handleOrderConfirmation);
+  registerDomainEventHandler('order.confirmed', handleOrderConfirmation);
   registerDomainEventHandler('payment.completed', handleOrderConfirmation);
 
   // 2. Order Shipped Notification

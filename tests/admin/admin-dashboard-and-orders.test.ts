@@ -235,16 +235,16 @@ describe('Phase 6B: Admin Dashboard & Order Management', () => {
       // Orders today: 3 orders for Org A (ord-today-pending, ord-today-confirmed, ord-today-cancelled)
       expect(metrics.ordersToday).toBe(3);
 
-      // Pending attention orders: 1 (ord-today-pending)
+      // Confirmed orders awaiting shipment: 1 (ord-today-confirmed)
       expect(metrics.pendingOrdersCount).toBe(1);
 
       // Revenue: 15,000 (pending) + 25,000 (confirmed) = 40,000. Cancelled order (10,000) is excluded.
       expect(metrics.revenueToday).toBe(40000);
       expect(metrics.revenueThisMonth).toBe(40000);
 
-      // Verify pending orders stream
+      // Verify confirmed orders stream
       expect(metrics.pendingOrders.length).toBe(1);
-      expect(metrics.pendingOrders[0].orderNumber).toBe('UAD-1001');
+      expect(metrics.pendingOrders[0].orderNumber).toBe('UAD-1002');
 
       // Verify recent orders stream
       expect(metrics.recentOrders.length).toBe(3);
@@ -254,9 +254,9 @@ describe('Phase 6B: Admin Dashboard & Order Management', () => {
       const metricsOrgB = await getAdminDashboardMetrics(mockSupabase, orgB);
 
       expect(metricsOrgB.ordersToday).toBe(1);
-      expect(metricsOrgB.pendingOrdersCount).toBe(1);
+      expect(metricsOrgB.pendingOrdersCount).toBe(0);
       expect(metricsOrgB.revenueToday).toBe(50000);
-      expect(metricsOrgB.pendingOrders[0].orderNumber).toBe('ORG-B-999');
+      expect(metricsOrgB.pendingOrders.length).toBe(0);
     });
   });
 

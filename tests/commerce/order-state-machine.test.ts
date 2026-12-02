@@ -152,8 +152,9 @@ describe('Order State Machine & Admin Management', () => {
   });
 
   describe('Order State Machine Transition Validation Matrix', () => {
-    it('allows valid fulfillment progression: created -> pending -> confirmed -> shipped -> received', () => {
+    it('allows valid fulfillment progression: created -> pending/confirmed -> shipped -> received', () => {
       expect(canTransitionOrderStatus(ORDER_STATUS.CREATED, ORDER_STATUS.PENDING)).toBe(true);
+      expect(canTransitionOrderStatus(ORDER_STATUS.CREATED, ORDER_STATUS.CONFIRMED)).toBe(true);
       expect(canTransitionOrderStatus(ORDER_STATUS.PENDING, ORDER_STATUS.CONFIRMED)).toBe(true);
       expect(canTransitionOrderStatus(ORDER_STATUS.CONFIRMED, ORDER_STATUS.SHIPPED)).toBe(true);
       expect(canTransitionOrderStatus(ORDER_STATUS.SHIPPED, ORDER_STATUS.RECEIVED)).toBe(true);
@@ -176,7 +177,6 @@ describe('Order State Machine & Admin Management', () => {
       // Skipping states
       expect(canTransitionOrderStatus(ORDER_STATUS.CREATED, ORDER_STATUS.SHIPPED)).toBe(false);
       expect(canTransitionOrderStatus(ORDER_STATUS.CREATED, ORDER_STATUS.RECEIVED)).toBe(false);
-      expect(canTransitionOrderStatus(ORDER_STATUS.CREATED, ORDER_STATUS.CONFIRMED)).toBe(false);
 
       // Backwards
       expect(canTransitionOrderStatus(ORDER_STATUS.SHIPPED, ORDER_STATUS.PENDING)).toBe(false);

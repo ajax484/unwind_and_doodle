@@ -333,16 +333,16 @@ export async function getAdminDashboardMetrics(
       revenueThisMonth += Number(o.total || 0);
     }
 
-    if (o.status === ORDER_STATUS.PENDING) {
+    if (o.status === ORDER_STATUS.CONFIRMED) {
       pendingOrdersCount++;
     }
   }
 
-  // Fetch top 5 pending orders and top 5 recent orders
+  // Fetch top 5 confirmed orders awaiting shipment and top 5 recent orders
   const [pendingOrdersResponse, recentOrdersResponse] = await Promise.all([
     listAdminOrders(supabase, {
       organizationId,
-      status: 'pending',
+      status: 'confirmed',
       page: 1,
       limit: 5,
       sortBy: 'newest',

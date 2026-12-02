@@ -37,6 +37,7 @@ export const CURRENCY = {
 
 export const DOMAIN_EVENT_TYPES = {
   ORDER_CREATED: 'order.created',
+  ORDER_CONFIRMED: 'order.confirmed',
   PAYMENT_COMPLETED: 'payment.completed',
   ORDER_SHIPPED: 'order.shipped',
   ORDER_RECEIVED: 'order.received',

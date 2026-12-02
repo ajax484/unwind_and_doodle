@@ -462,9 +462,9 @@ describe('Admin Manual Orders: Offline Payment & Admin-Controlled Payment Method
       expect(payment.status).toBe('successful');
       expect(payment.provider).toBe('manual');
 
-      // Verify order moved from created to pending (active fulfillment)
+      // Verify order moved from created to confirmed (active fulfillment)
       const order = inMemoryOrders.find((o) => o.id === res.orderId);
-      expect(order.status).toBe(ORDER_STATUS.PENDING);
+      expect(order.status).toBe(ORDER_STATUS.CONFIRMED);
 
       // Verify domain event emitted
       const paymentEvent = inMemoryEvents.find((e) => e.event_type === 'payment.completed');

@@ -174,9 +174,9 @@ describe('Phase 4: Commerce Transaction Pipeline & Concurrency Controls', () => 
 
       expect(webhookResult.success).toBe(true);
 
-      // Verify Order transitioned to 'pending' (NOT confirmed)
+      // Verify Order transitioned to 'confirmed'
       const orderAfterPay = mockSupabase._store.orders.find((o) => o.id === checkoutResult.orderId);
-      expect(orderAfterPay.status).toBe(ORDER_STATUS.PENDING);
+      expect(orderAfterPay.status).toBe(ORDER_STATUS.CONFIRMED);
 
       // Verify Inventory is finalized: quantity 1 -> 0, reserved 1 -> 0
       const invAfterPay = mockSupabase._store.inventory.find((i) => i.product_id === bookId);

@@ -123,7 +123,7 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* Card 2: Pending Attention Orders */}
+        {/* Card 2: Confirmed Orders Ready to Ship */}
         <div className={`p-5 rounded-3xl bg-bg-surface border shadow-xs space-y-3 flex flex-col justify-between ${
           (metrics?.pendingOrdersCount || 0) > 0
             ? 'border-status-warning-accent/40 ring-2 ring-status-warning-accent/20'
@@ -131,10 +131,10 @@ export default function AdminDashboardPage() {
         }`}>
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-wider text-status-warning-text">
-              Pending Attention
+              Ready to Ship
             </span>
             <div className="w-9 h-9 rounded-2xl bg-status-warning-bg text-status-warning-text flex items-center justify-center text-lg">
-              ⏳
+              📦
             </div>
           </div>
           <div>
@@ -146,7 +146,7 @@ export default function AdminDashboardPage() {
                 </Badge>
               )}
             </div>
-            <span className="text-[11px] text-text-secondary">Paid orders awaiting review &amp; confirmation</span>
+            <span className="text-[11px] text-text-secondary">Confirmed orders awaiting shipment</span>
           </div>
         </div>
 
@@ -189,17 +189,17 @@ export default function AdminDashboardPage() {
 
       {/* 3. Operational Sections Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Left: Pending Attention Feed */}
+        {/* Left: Confirmed Orders Feed */}
         <div className="p-6 rounded-3xl bg-bg-surface border border-border-default shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border-default pb-4">
             <div className="flex items-center gap-2.5">
               <span className="w-2.5 h-2.5 rounded-full bg-status-warning-accent animate-ping" />
               <h3 className="font-heading font-bold text-base text-text-primary">
-                Pending Orders
+                Confirmed Orders
               </h3>
             </div>
             <Link
-              href="/admin/orders?status=pending"
+              href="/admin/orders?status=confirmed"
               className="text-xs font-semibold text-action-primary hover:text-action-primary-hover transition-colors"
             >
               View all ({metrics?.pendingOrdersCount || 0}) →
@@ -218,7 +218,7 @@ export default function AdminDashboardPage() {
               icon="✓"
               iconContainerClassName="bg-status-success-bg text-status-success-text rounded-2xl"
               title="No orders require your attention"
-              description="All paid customer orders have been reviewed, confirmed, or fulfilled."
+              description="All confirmed customer orders have been shipped or fulfilled."
             />
           ) : (
             <div className="space-y-3">

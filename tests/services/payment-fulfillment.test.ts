@@ -92,7 +92,7 @@ describe('Payment Fulfillment Service', () => {
     });
 
     expect(result.alreadyProcessed).toBe(false);
-    expect(result.orderStatus).toBe(ORDER_STATUS.PENDING);
+    expect(result.orderStatus).toBe(ORDER_STATUS.CONFIRMED);
     expect(result.paymentStatus).toBe(PAYMENT_STATUS.SUCCESSFUL);
 
     // Verify payment updated
@@ -110,7 +110,7 @@ describe('Payment Fulfillment Service', () => {
       .select('*')
       .eq('id', orderId)
       .single();
-    expect(updatedOrder?.status).toBe(ORDER_STATUS.PENDING);
+    expect(updatedOrder?.status).toBe(ORDER_STATUS.CONFIRMED);
 
     // Verify manual order payment request updated
     const { data: updatedOpr } = await mockSupabase

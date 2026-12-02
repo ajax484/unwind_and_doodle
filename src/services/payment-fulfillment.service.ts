@@ -51,7 +51,7 @@ export interface FulfillPaymentResult {
  * 3. Commits physical and virtual inventory reservations
  * 4. Updates manual order payment requests if applicable
  * 5. Atomically increments discount coupon usage count
- * 6. Safely transitions order status (created -> pending) without regressing downstream statuses
+ * 6. Safely transitions order status (created/pending -> confirmed) without regressing downstream statuses
  * 7. Records status transition history and audit logs
  * 8. Emits payment.completed domain event for email/in-app notifications
  * 9. Converts active cart sessions
@@ -156,15 +156,16 @@ export async function fulfillSuccessfulPayment(
   }
 
   // 6. Safe order state transition
-  // Only advance created -> pending to avoid overwriting downstream statuses (e.g. confirmed/shipped)
+  // Only advance created/pending -> confirmed to avoid overwriting downstream statuses (e.g. shipped/received)
   const orderUpdates: Record<string, unknown> = {
     updated_at: new Date().toISOString(),
   };
 
   let targetStatus = order.status;
-  if (order.status === ORDER_STATUS.CREATED) {
-    orderUpdates.status = ORDER_STATUS.PENDING;
-    targetStatus = ORDER_STATUS.PENDING;
+  if (order.status === ORDER_STATUS.CREATED || order.status === ORDER_STATUS.PENDING) {
+    orderUpdates.status = ORDER_STATUS.CONFIRMED;
+    orderUpdates.confirmed_at = effectivePaidAt;
+    targetStatus = ORDER_STATUS.CONFIRMED;
   }
   if ('payment_status' in orderRecord) {
     orderUpdates.payment_status = PAYMENT_STATUS.SUCCESSFUL;
@@ -222,7 +223,7 @@ export async function fulfillSuccessfulPayment(
     : 'Customer';
   const customerEmail = customer?.email || undefined;
 
-  // 10. Emit domain events (payment.completed and order.pending)
+  // 10. Emit domain events (payment.completed and order.confirmed)
   await Promise.all([
     publishDomainEvent(supabase, {
       eventType: DOMAIN_EVENT_TYPES.PAYMENT_COMPLETED,
@@ -248,7 +249,7 @@ export async function fulfillSuccessfulPayment(
       } as unknown as Database['public']['Tables']['domain_events']['Insert']['payload'],
     }),
     publishDomainEvent(supabase, {
-      eventType: 'order.pending',
+      eventType: DOMAIN_EVENT_TYPES.ORDER_CONFIRMED,
       aggregateType: 'order',
       aggregateId: order.id,
       organizationId: orgId,

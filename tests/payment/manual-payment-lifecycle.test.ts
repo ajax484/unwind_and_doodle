@@ -224,7 +224,7 @@ describe('Manual / Bank Transfer Payment Lifecycle + Admin Verification (Step 4)
 
       expect(confirmResult.alreadyProcessed).toBe(false);
       expect(confirmResult.paymentStatus).toBe(PAYMENT_STATUS.SUCCESSFUL);
-      expect(confirmResult.orderStatus).toBe(ORDER_STATUS.PENDING);
+      expect(confirmResult.orderStatus).toBe(ORDER_STATUS.CONFIRMED);
 
       // 3. Verify payment table state
       const { data: updatedPayment } = await mockSupabase
@@ -246,7 +246,7 @@ describe('Manual / Bank Transfer Payment Lifecycle + Admin Verification (Step 4)
         .eq('id', checkoutResult.orderId)
         .single();
       expect(updatedOrder).toBeDefined();
-      expect(updatedOrder!.status).toBe(ORDER_STATUS.PENDING);
+      expect(updatedOrder!.status).toBe(ORDER_STATUS.CONFIRMED);
 
       // 5. Verify inventory reservations were committed (active inventory decremented, reservation committed)
       const { data: inventoryList } = await mockSupabase

@@ -244,9 +244,9 @@ describe('Flutterwave Payment Integration & Webhook Handling', () => {
       expect(payment.status).toBe(PAYMENT_STATUS.SUCCESSFUL);
       expect(payment.provider).toBe('flutterwave');
 
-      // Verify order status updated to 'pending' (not confirmed)
+      // Verify order status updated to 'confirmed'
       const order = mockSupabase._store.orders.find((o) => o.id === orderId);
-      expect(order.status).toBe(ORDER_STATUS.PENDING);
+      expect(order.status).toBe(ORDER_STATUS.CONFIRMED);
 
       // Verify reservation committed
       const inv = mockSupabase._store.inventory.find((i) => i.warehouse_id === 'wh-1');
@@ -259,7 +259,7 @@ describe('Flutterwave Payment Integration & Webhook Handling', () => {
       // Verify order_status_history entry
       const history = mockSupabase._store.order_status_history.find((h) => h.order_id === orderId);
       expect(history).toBeDefined();
-      expect(history.status).toBe(ORDER_STATUS.PENDING);
+      expect(history.status).toBe(ORDER_STATUS.CONFIRMED);
 
       // Verify audit_logs entry
       const auditLog = mockSupabase._store.audit_logs.find(

@@ -500,6 +500,7 @@ export const marketingAutomationRunner = inngest.createFunction(
               evtType === currentStep.event ||
               evtType === 'order.created' ||
               evtType === 'order.pending' ||
+              evtType === 'order.confirmed' ||
               evtType === 'payment.completed'
             ) {
               // Cancellation event arrived! Terminate journey
