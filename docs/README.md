@@ -89,6 +89,27 @@ npm run test:watch
 
 ---
 
+## 🚀 Production Infrastructure & Database Migrations
+
+Production is **self-hosted on the VPS** (not the linked Supabase Cloud project `pexeuungdxbvcqtktwww` in `supabase/.temp/project-ref`, which is legacy).
+
+- **App URL**: `https://unwindanddoodle.ubah484.dev`
+- **Supabase API URL**: `https://unwind-api.ubah484.dev` (see `.env.prod`)
+- **VPS Host**: `root@94.72.106.222`
+- **Database Container**: `unwind-supabase-db` (Postgres 17, database `postgres`, user `postgres`)
+- **PostgREST Container**: `unwind-supabase-rest`
+
+### Applying Migrations to Production
+
+Do **not** rely on `npx supabase db push` for production (it targets the linked Supabase Cloud project). Instead, apply new migration files from `supabase/migrations/` directly to `unwind-supabase-db` over SSH and reload PostgREST's schema cache:
+
+```bash
+ssh root@94.72.106.222 "docker exec -i unwind-supabase-db psql -v ON_ERROR_STOP=1 -U postgres -d postgres" < supabase/migrations/<migration_file>.sql
+ssh root@94.72.106.222 "docker exec -i unwind-supabase-db psql -U postgres -d postgres -c \"NOTIFY pgrst, 'reload schema';\""
+```
+
+---
+
 ## 🔒 Security & Rules Reminder
 
 1. **Frontend Supabase Isolation**: Never call Supabase directly from frontend components. Always route requests through Next.js API endpoints (`src/app/api/...`).
