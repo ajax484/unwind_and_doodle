@@ -935,6 +935,151 @@ export function ContextualSettings({
           </div>
         )}
 
+        {/* REVIEW REQUEST BLOCK SETTINGS */}
+        {blockType === "review_request" && (
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-text-primary">
+                Heading
+              </label>
+              <TextInput
+                placeholder="How was your order, {{first_name}}?"
+                value={blockData.heading || ""}
+                onChange={(e) =>
+                  onUpdateBlock(selectedBlock.id, { heading: e.target.value } as any)
+                }
+              />
+              <PersonalizationChipInserter
+                onInsert={(token) =>
+                  onUpdateBlock(selectedBlock.id, {
+                    heading: `${blockData.heading || ""}${token}`,
+                  } as any)
+                }
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-text-primary">
+                Message
+              </label>
+              <textarea
+                rows={4}
+                className="w-full rounded-xl border border-border-default bg-bg-surface px-3 py-2 text-xs text-text-primary focus:outline-none focus:border-brand-rose"
+                placeholder="We would love to hear how you are enjoying your Unwind & Doodle pieces..."
+                value={blockData.body || ""}
+                onChange={(e) =>
+                  onUpdateBlock(selectedBlock.id, { body: e.target.value } as any)
+                }
+              />
+              <PersonalizationChipInserter
+                onInsert={(token) =>
+                  onUpdateBlock(selectedBlock.id, {
+                    body: `${blockData.body || ""}${token}`,
+                  } as any)
+                }
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-text-primary">
+                CTA Button Text
+              </label>
+              <TextInput
+                placeholder="Leave a Review"
+                value={blockData.ctaText || ""}
+                onChange={(e) =>
+                  onUpdateBlock(selectedBlock.id, { ctaText: e.target.value } as any)
+                }
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-text-primary">
+                Card Style
+              </label>
+              <Select
+                value={blockData.style || "rose"}
+                onChange={(e) =>
+                  onUpdateBlock(selectedBlock.id, { style: e.target.value } as any)
+                }
+              >
+                <option value="rose">Soft Rose Highlight</option>
+                <option value="card">Warm Cream Card</option>
+                <option value="minimal">Clean White</option>
+              </Select>
+            </div>
+
+            <div className="space-y-2 pt-1">
+              <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={blockData.showInteractiveStars !== false}
+                  onChange={(e) =>
+                    onUpdateBlock(selectedBlock.id, {
+                      showInteractiveStars: e.target.checked,
+                    } as any)
+                  }
+                  className="rounded border-border-default"
+                />
+                <span>Show clickable 5-star rating row</span>
+              </label>
+
+              <label className="flex items-center gap-2 text-xs text-text-primary cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={blockData.showOrderItem !== false}
+                  onChange={(e) =>
+                    onUpdateBlock(selectedBlock.id, {
+                      showOrderItem: e.target.checked,
+                    } as any)
+                  }
+                  className="rounded border-border-default"
+                />
+                <span>Show purchased item preview</span>
+              </label>
+            </div>
+
+            <div className="space-y-1.5 pt-2 border-t border-border-default">
+              <label className="text-xs font-semibold text-text-primary">
+                When No Order Context Exists
+              </label>
+              <Select
+                value={blockData.noOrderBehavior || "fallback_orders_page"}
+                onChange={(e) =>
+                  onUpdateBlock(selectedBlock.id, {
+                    noOrderBehavior: e.target.value,
+                  } as any)
+                }
+              >
+                <option value="fallback_orders_page">
+                  Show generic fallback link
+                </option>
+                <option value="hide">Hide block</option>
+              </Select>
+              <p className="text-[11px] text-text-tertiary">
+                Used for broadcast campaigns without a specific order trigger.
+              </p>
+            </div>
+
+            {(blockData.noOrderBehavior || "fallback_orders_page") !== "hide" && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-text-primary">
+                  Fallback URL
+                </label>
+                <TextInput
+                  placeholder="/account/orders"
+                  value={blockData.fallbackUrl || ""}
+                  onChange={(e) =>
+                    onUpdateBlock(selectedBlock.id, {
+                      fallbackUrl: e.target.value,
+                    } as any)
+                  }
+                />
+              </div>
+            )}
+          </div>
+        )}
+
         {/* DYNAMIC CART / ORDER ITEMS BLOCK SETTINGS */}
         {blockType === "dynamic_items" && (
           <div className="space-y-4">

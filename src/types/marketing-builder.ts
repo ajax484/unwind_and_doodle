@@ -12,6 +12,7 @@ export type V1CampaignBlockType =
   | 'product'
   | 'product_grid'
   | 'review'
+  | 'review_request'
   | 'dynamic_items'
   | 'button'
   | 'callout'
@@ -162,6 +163,7 @@ export interface V1CalloutBlock {
 }
 
 export type ReviewBlockStyle = 'card' | 'rose' | 'minimal';
+export type ReviewRequestNoOrderBehavior = 'fallback_orders_page' | 'hide';
 
 export interface V1ReviewBlock {
   id: string;
@@ -176,6 +178,21 @@ export interface V1ReviewBlock {
     productUrl?: string;
     verifiedBuyer?: boolean;
     style?: ReviewBlockStyle;
+  };
+}
+
+export interface V1ReviewRequestBlock {
+  id: string;
+  type: 'review_request';
+  data: {
+    heading?: string;
+    body?: string;
+    ctaText?: string;
+    showInteractiveStars?: boolean;
+    showOrderItem?: boolean;
+    style?: ReviewBlockStyle;
+    noOrderBehavior?: ReviewRequestNoOrderBehavior;
+    fallbackUrl?: string;
   };
 }
 
@@ -213,6 +230,7 @@ export type V1CampaignBlock =
   | V1ProductBlock
   | V1ProductGridBlock
   | V1ReviewBlock
+  | V1ReviewRequestBlock
   | V1DynamicItemsBlock
   | V1ButtonBlock
   | V1CalloutBlock

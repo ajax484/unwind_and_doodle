@@ -11,6 +11,7 @@ import {
   V1ProductBlock,
   V1ProductGridBlock,
   V1ReviewBlock,
+  V1ReviewRequestBlock,
   V1DynamicItemsBlock,
   V1ButtonBlock,
   V1CalloutBlock,
@@ -118,6 +119,22 @@ function createDefaultBlock(type: V1CampaignBlockType): V1CampaignBlock {
           style: 'card',
         },
       } as V1ReviewBlock;
+
+    case 'review_request':
+      return {
+        id,
+        type: 'review_request',
+        data: {
+          heading: 'How was your order, {{first_name}}?',
+          body: 'We would love to hear how you are enjoying your Unwind & Doodle pieces. Tap a star below to leave a quick review!',
+          ctaText: 'Leave a Review',
+          showInteractiveStars: true,
+          showOrderItem: true,
+          style: 'rose',
+          noOrderBehavior: 'fallback_orders_page',
+          fallbackUrl: '/account/orders',
+        },
+      } as V1ReviewRequestBlock;
 
     case 'dynamic_items':
       return {

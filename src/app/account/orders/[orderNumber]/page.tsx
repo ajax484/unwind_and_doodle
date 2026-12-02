@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import React, { useEffect, useRef, useState } from 'react';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import OrderStatusTimeline from '@/components/OrderStatusTimeline';
 import ReviewModal from '@/components/ReviewModal';
@@ -89,7 +89,15 @@ interface OrderDetailResponse {
 
 export default function CustomerOrderDetailPage() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const orderNumber = params?.orderNumber as string;
+  const shouldOpenReview = searchParams.get('review') === '1';
+  const rawRatingParam = Number(searchParams.get('rating'));
+  const deepLinkRating =
+    Number.isFinite(rawRatingParam) && rawRatingParam >= 1 && rawRatingParam <= 5
+      ? Math.round(rawRatingParam)
+      : 5;
+  const reviewDeepLinkHandledRef = useRef(false);
 
   const [order, setOrder] = useState<OrderDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,7 +106,11 @@ export default function CustomerOrderDetailPage() {
   const [reorderResult, setReorderResult] = useState<string | null>(null);
 
   // Review modal state
-  const [reviewItem, setReviewItem] = useState<{ productId: string; productName: string } | null>(null);
+  const [reviewItem, setReviewItem] = useState<{
+    productId: string;
+    productName: string;
+    initialRating?: number;
+  } | null>(null);
 
   const loadOrder = async () => {
     if (!orderNumber) return;
@@ -122,6 +134,19 @@ export default function CustomerOrderDetailPage() {
   useEffect(() => {
     loadOrder();
   }, [orderNumber]);
+
+  useEffect(() => {
+    if (!shouldOpenReview || !order || reviewDeepLinkHandledRef.current) return;
+    const targetItem = order.items?.find((item) => item.canReview && !item.hasReviewed);
+    if (targetItem) {
+      reviewDeepLinkHandledRef.current = true;
+      setReviewItem({
+        productId: targetItem.productId,
+        productName: targetItem.productName,
+        initialRating: deepLinkRating,
+      });
+    }
+  }, [order, shouldOpenReview, deepLinkRating]);
 
   const handleReorder = async () => {
     if (!order) return;
@@ -501,6 +526,7 @@ export default function CustomerOrderDetailPage() {
           orderId={order.id}
           productId={reviewItem.productId}
           productName={reviewItem.productName}
+          initialRating={reviewItem.initialRating}
           isOpen={true}
           onClose={() => setReviewItem(null)}
           onSuccess={() => {

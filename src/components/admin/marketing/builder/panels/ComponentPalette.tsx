@@ -60,6 +60,13 @@ const PALETTE_BLOCKS: {
     category: 'Social Proof',
   },
   {
+    type: 'review_request',
+    label: 'Review Request',
+    icon: '💌',
+    description: 'Interactive star rating & CTA asking customers to review their order',
+    category: 'Social Proof',
+  },
+  {
     type: 'button',
     label: 'Button',
     icon: '🔘',

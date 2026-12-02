@@ -11,6 +11,7 @@ import {
   resolveProductRecommendation,
 } from './marketing-recommendation.service';
 import { getConfig } from '@/lib/config';
+import { generateOrderAccessToken } from '@/lib/order-token';
 
 /**
  * Resolves the primary product from an array of order items deterministically.
@@ -210,6 +211,7 @@ export async function resolveMarketingContext(
   const orderItems: DynamicLineItem[] = [];
   let orderSubtotal: number | null = null;
   let orderUrl: string | null = null;
+  let reviewUrl: string | null = null;
 
   try {
     let resolvedOrderId = targetOrderId;
@@ -264,7 +266,11 @@ export async function resolveMarketingContext(
         }
         orderSubtotal = runningSubtotal;
         if (orderNumber) {
-          orderUrl = `${appUrl.replace(/\/+$/, '')}/account/orders/${orderNumber}`;
+          const cleanAppUrl = appUrl.replace(/\/+$/, '');
+          orderUrl = `${cleanAppUrl}/account/orders/${orderNumber}`;
+          reviewUrl = email
+            ? `${cleanAppUrl}/order/${orderNumber}?token=${generateOrderAccessToken(orderNumber, email, 30)}`
+            : `${cleanAppUrl}/account/orders/${orderNumber}`;
         }
 
         const primaryItem = selectPrimaryOrderItem(items);
@@ -402,6 +408,7 @@ export async function resolveMarketingContext(
     orderItems: orderItems.length > 0 ? orderItems : undefined,
     orderSubtotal,
     orderUrl,
+    reviewUrl,
     productRecommendation,
     personalizedRecommendation,
   };

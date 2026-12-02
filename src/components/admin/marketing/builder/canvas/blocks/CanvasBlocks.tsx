@@ -7,6 +7,7 @@ import {
   V1ProductBlock,
   V1ProductGridBlock,
   V1ReviewBlock,
+  V1ReviewRequestBlock,
   V1DynamicItemsBlock,
   V1ButtonBlock,
   V1CalloutBlock,
@@ -381,6 +382,86 @@ export function CanvasReviewBlock({ block }: { block: V1ReviewBlock }) {
           <span className="font-semibold text-brand-rose-deep">{productName} →</span>
         )}
       </div>
+    </div>
+  );
+}
+
+// 7b. Review Request Block
+export function CanvasReviewRequestBlock({ block }: { block: V1ReviewRequestBlock }) {
+  const {
+    heading = 'How was your order, {{first_name}}?',
+    body = 'We would love to hear how you are enjoying your Unwind & Doodle pieces. Tap a star below to leave a quick review!',
+    ctaText = 'Leave a Review',
+    showInteractiveStars = true,
+    showOrderItem = true,
+    style = 'rose',
+  } = block.data || {};
+
+  let cardClasses = 'bg-[#FFFDF7] border-border-default';
+  if (style === 'rose') {
+    cardClasses = 'bg-brand-rose/10 border-brand-rose/30';
+  } else if (style === 'minimal') {
+    cardClasses = 'bg-white border-slate-200';
+  }
+
+  const sampleItem = SAMPLE_DYNAMIC_ORDER_ITEMS[0];
+
+  return (
+    <div className={`rounded-xl border p-5 my-2 space-y-3 text-center ${cardClasses}`}>
+      <div className="flex justify-center">
+        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-brand-rose/15 text-brand-rose-deep">
+          Review Request
+        </span>
+      </div>
+
+      {heading && (
+        <div className="font-bold text-base text-text-primary">
+          {renderTextWithTokenHighlights(heading)}
+        </div>
+      )}
+
+      {body && (
+        <p className="text-xs text-text-secondary leading-relaxed max-w-md mx-auto">
+          {renderTextWithTokenHighlights(body)}
+        </p>
+      )}
+
+      {showOrderItem && sampleItem && (
+        <div className="flex items-center gap-3 p-2.5 rounded-lg bg-white border border-border-default text-left max-w-sm mx-auto">
+          <div className="w-11 h-11 rounded-md border border-border-default bg-slate-50 overflow-hidden flex-shrink-0 flex items-center justify-center">
+            {sampleItem.imageUrl ? (
+              <img src={sampleItem.imageUrl} alt={sampleItem.name} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-base">🎨</span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-bold text-text-primary truncate">{sampleItem.name}</div>
+            <div className="text-[10px] text-text-tertiary">Sample order item preview</div>
+          </div>
+        </div>
+      )}
+
+      {showInteractiveStars && (
+        <div className="flex items-center justify-center gap-2 py-1">
+          {[1, 2, 3, 4, 5].map((star) => (
+            <span
+              key={star}
+              className="w-8 h-8 rounded-lg border border-amber-200 bg-white text-amber-500 text-lg flex items-center justify-center shadow-2xs"
+            >
+              ★
+            </span>
+          ))}
+        </div>
+      )}
+
+      {ctaText && (
+        <div className="pt-1">
+          <span className="inline-block px-5 py-2 rounded-full bg-brand-rose text-white text-xs font-bold">
+            {ctaText}
+          </span>
+        </div>
+      )}
     </div>
   );
 }

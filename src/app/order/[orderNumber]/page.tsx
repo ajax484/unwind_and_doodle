@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -109,6 +109,13 @@ export default function OrderStatusPage() {
   const router = useRouter();
   const orderNumber = params?.orderNumber as string;
   const token = searchParams.get('token');
+  const shouldOpenReview = searchParams.get('review') === '1';
+  const rawRatingParam = Number(searchParams.get('rating'));
+  const deepLinkRating =
+    Number.isFinite(rawRatingParam) && rawRatingParam >= 1 && rawRatingParam <= 5
+      ? Math.round(rawRatingParam)
+      : 5;
+  const reviewDeepLinkHandledRef = useRef(false);
 
   const [order, setOrder] = useState<OrderDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -128,6 +135,7 @@ export default function OrderStatusPage() {
     productId: string;
     productName: string;
     productImage?: string | null;
+    initialRating?: number;
   } | null>(null);
 
   async function loadOrder() {
@@ -201,6 +209,20 @@ export default function OrderStatusPage() {
   useEffect(() => {
     loadOrder();
   }, [orderNumber, token]);
+
+  useEffect(() => {
+    if (!shouldOpenReview || !order || reviewDeepLinkHandledRef.current) return;
+    const targetItem = order.items?.find((item) => item.canReview && !item.hasReviewed);
+    if (targetItem) {
+      reviewDeepLinkHandledRef.current = true;
+      setReviewItem({
+        productId: targetItem.productId,
+        productName: targetItem.productName,
+        productImage: targetItem.primaryImage,
+        initialRating: deepLinkRating,
+      });
+    }
+  }, [order, shouldOpenReview, deepLinkRating]);
 
   const handleRetryPayment = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -757,6 +779,7 @@ export default function OrderStatusPage() {
           productName={reviewItem.productName}
           productImage={reviewItem.productImage}
           orderAccessToken={token}
+          initialRating={reviewItem.initialRating}
           isOpen={Boolean(reviewItem)}
           onClose={() => setReviewItem(null)}
           onSuccess={() => {

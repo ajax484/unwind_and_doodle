@@ -466,6 +466,108 @@ export function compileCampaignBlocksToHtml(
         break;
       }
 
+      // 7b. Review Request Block
+      case 'review_request': {
+        const ctx = options?.context;
+        const isPreview = Boolean(options?.isPreview);
+        const hasOrderContext = Boolean(ctx?.reviewUrl || ctx?.orderUrl || ctx?.orderNumber);
+        const noOrderBehavior = data.noOrderBehavior === 'hide' ? 'hide' : 'fallback_orders_page';
+
+        if (!hasOrderContext && !isPreview && noOrderBehavior === 'hide') {
+          break;
+        }
+
+        const heading = data.heading !== undefined ? String(data.heading).trim() : 'How was your order, {{first_name}}?';
+        const body = data.body !== undefined
+          ? String(data.body).trim()
+          : 'We would love to hear how you are enjoying your Unwind & Doodle pieces. Tap a star below to leave a quick review!';
+        const ctaText = escapeHtml(String(data.ctaText || 'Leave a Review').trim());
+        const showInteractiveStars = data.showInteractiveStars !== false;
+        const showOrderItem = data.showOrderItem !== false;
+        const styleVariant = data.style || 'rose';
+
+        let bg = '#FBF0F2';
+        let border = '#E9C5CA';
+        if (styleVariant === 'card') {
+          bg = '#FFFDF7';
+          border = borderSoft;
+        } else if (styleVariant === 'minimal') {
+          bg = '#FFFFFF';
+          border = '#E5E7EB';
+        }
+
+        const baseReviewUrl = ctx?.reviewUrl
+          ? toAbsoluteUrl(ctx.reviewUrl)
+          : ctx?.orderUrl
+          ? toAbsoluteUrl(ctx.orderUrl)
+          : toAbsoluteUrl(data.fallbackUrl || '/account/orders');
+
+        const buildReviewLink = (rating?: number) => {
+          if (isPreview) return '#';
+          const sep = baseReviewUrl.includes('?') ? '&' : '?';
+          const params = rating !== undefined ? `review=1&rating=${rating}` : 'review=1';
+          return `${baseReviewUrl}${sep}${params}`;
+        };
+
+        const featuredItem = ctx?.orderItems?.[0] || (isPreview ? SAMPLE_DYNAMIC_ORDER_ITEMS[0] : null);
+        const itemPreviewHtml = showOrderItem && featuredItem
+          ? `
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 0 auto 14px auto; background-color: #FFFFFF; border: 1px solid ${borderSoft}; border-radius: 10px; max-width: 340px; width: 100%;">
+              <tr>
+                <td width="56" style="padding: 10px 0 10px 10px; width: 56px;">
+                  ${featuredItem.imageUrl
+                    ? `<img src="${escapeHtml(toAbsoluteUrl(featuredItem.imageUrl))}" alt="${escapeHtml(featuredItem.name)}" width="44" height="44" style="width: 44px; height: 44px; object-fit: cover; border-radius: 8px; display: block; border: 1px solid ${borderSoft};" />`
+                    : `<div style="width: 44px; height: 44px; border-radius: 8px; background-color: #FBF0F2; text-align: center; line-height: 44px; font-size: 18px;">🎨</div>`
+                  }
+                </td>
+                <td align="left" style="padding: 10px 12px; text-align: left; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+                  <div style="font-size: 13px; font-weight: 700; color: ${textCharcoal};">${escapeHtml(featuredItem.name)}</div>
+                </td>
+              </tr>
+            </table>
+          `
+          : '';
+
+        const starsHtml = showInteractiveStars
+          ? `
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 0 auto 16px auto;">
+              <tr>
+                ${[1, 2, 3, 4, 5]
+                  .map(
+                    (star) => `
+                  <td style="padding: 0 4px;">
+                    <a href="${escapeHtml(buildReviewLink(star))}" target="_blank" rel="noopener noreferrer" title="Rate ${star} out of 5" style="display: inline-block; width: 34px; height: 34px; line-height: 34px; text-align: center; background-color: #FFFFFF; border: 1px solid #FDE68A; border-radius: 8px; color: #F59E0B; font-size: 18px; text-decoration: none;">★</a>
+                  </td>
+                `
+                  )
+                  .join('')}
+              </tr>
+            </table>
+          `
+          : '';
+
+        renderedBlocks.push(`
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bg}; border: 1px solid ${border}; border-radius: 14px; margin: 20px 0;">
+            <tr>
+              <td align="center" style="padding: 24px 20px; text-align: center; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+                ${heading ? `<h3 style="font-size: 18px; font-weight: 700; color: ${textCharcoal}; margin: 0 0 8px 0;">${escapeHtml(heading)}</h3>` : ''}
+                ${body ? `<p style="font-size: 14px; line-height: 1.6; color: ${textSlate}; margin: 0 0 16px 0;">${escapeHtml(body)}</p>` : ''}
+                ${itemPreviewHtml}
+                ${starsHtml}
+                ${ctaText ? `
+                  <div>
+                    <a href="${escapeHtml(buildReviewLink())}" target="_blank" rel="noopener noreferrer" style="display: inline-block; padding: 12px 26px; background-color: ${brandRose}; color: #FFFFFF; font-size: 14px; font-weight: 700; text-decoration: none; border-radius: 9999px;">
+                      ${ctaText}
+                    </a>
+                  </div>
+                ` : ''}
+              </td>
+            </tr>
+          </table>
+        `);
+        break;
+      }
+
       // 8. Dynamic Cart / Order Items Block
       case 'dynamic_items': {
         const source = data.source === 'order_items' ? 'order_items' : 'abandoned_cart';

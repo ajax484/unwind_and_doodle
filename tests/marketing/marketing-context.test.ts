@@ -629,4 +629,95 @@ describe('Step 17A: Marketing Personalization Context & Dynamic Recommendations'
       expect(result).toBe('Order #1099 for Play and Color Kit');
     });
   });
+
+  // ==========================================================================
+  // 9. REVIEW REQUEST BLOCK
+  // ==========================================================================
+  describe('9. Review Request Block', () => {
+    it('renders clickable 5-star links and CTA using reviewUrl when order context exists', () => {
+      const result = renderMarketingTemplate(
+        {
+          blocks: [
+            {
+              id: 'rr-1',
+              type: 'review_request',
+              data: {
+                heading: 'How was your order, {{first_name}}?',
+                body: 'Share your thoughts on order #{{order_number}}.',
+                ctaText: 'Leave a Review',
+                showInteractiveStars: true,
+                showOrderItem: true,
+                style: 'rose',
+              },
+            },
+          ],
+        },
+        {
+          firstName: 'Aisha',
+          orderNumber: 'ORD-555',
+          reviewUrl: 'https://unwindanddoodle.ubah484.dev/order/ORD-555?token=tok123',
+          orderItems: [
+            {
+              productId: 'prod-1',
+              name: 'The Unwind Kit',
+              quantity: 1,
+              unitPrice: 11500,
+              totalPrice: 11500,
+            },
+          ],
+        }
+      );
+
+      expect(result).toContain('How was your order, Aisha?');
+      expect(result).toContain('Share your thoughts on order #ORD-555.');
+      expect(result).toContain('The Unwind Kit');
+      expect(result).toContain('https://unwindanddoodle.ubah484.dev/order/ORD-555?token=tok123&amp;review=1&amp;rating=5');
+      expect(result).toContain('https://unwindanddoodle.ubah484.dev/order/ORD-555?token=tok123&amp;review=1');
+      expect(result).toContain('Leave a Review');
+    });
+
+    it('uses fallbackUrl when no order context exists and noOrderBehavior is fallback_orders_page', () => {
+      const result = renderMarketingTemplate(
+        {
+          blocks: [
+            {
+              id: 'rr-2',
+              type: 'review_request',
+              data: {
+                heading: 'Love your kit?',
+                ctaText: 'Review an Order',
+                noOrderBehavior: 'fallback_orders_page',
+                fallbackUrl: '/account/orders',
+              },
+            },
+          ],
+        },
+        { firstName: 'Aisha' }
+      );
+
+      expect(result).toContain('Love your kit?');
+      expect(result).toContain('/account/orders?review=1');
+      expect(result).toContain('Review an Order');
+    });
+
+    it('hides the review_request block when no order context exists and noOrderBehavior is hide', () => {
+      const result = renderMarketingTemplate(
+        {
+          blocks: [
+            {
+              id: 'rr-3',
+              type: 'review_request',
+              data: {
+                heading: 'Rate your recent order',
+                noOrderBehavior: 'hide',
+              },
+            },
+          ],
+        },
+        { firstName: 'Aisha' }
+      );
+
+      expect(result).not.toContain('Rate your recent order');
+    });
+  });
 });

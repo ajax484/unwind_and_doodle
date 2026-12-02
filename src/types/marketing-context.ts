@@ -66,6 +66,7 @@ export interface MarketingContext {
   orderItems?: DynamicLineItem[];
   orderSubtotal?: number | null;
   orderUrl?: string | null;
+  reviewUrl?: string | null;
 
   productRecommendation?: MarketingRecommendation | null;
   personalizedRecommendation?: MarketingRecommendation | null;

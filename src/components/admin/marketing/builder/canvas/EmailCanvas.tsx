@@ -9,6 +9,7 @@ import {
   V1ProductBlock,
   V1ProductGridBlock,
   V1ReviewBlock,
+  V1ReviewRequestBlock,
   V1DynamicItemsBlock,
   V1ButtonBlock,
   V1CalloutBlock,
@@ -22,6 +23,7 @@ import {
   CanvasProductBlock,
   CanvasProductGridBlock,
   CanvasReviewBlock,
+  CanvasReviewRequestBlock,
   CanvasDynamicItemsBlock,
   CanvasButtonBlock,
   CanvasCalloutBlock,
@@ -73,6 +75,8 @@ export function EmailCanvas({
         return <CanvasProductGridBlock block={block as V1ProductGridBlock} />;
       case 'review':
         return <CanvasReviewBlock block={block as V1ReviewBlock} />;
+      case 'review_request':
+        return <CanvasReviewRequestBlock block={block as V1ReviewRequestBlock} />;
       case 'dynamic_items':
         return <CanvasDynamicItemsBlock block={block as V1DynamicItemsBlock} />;
       case 'button':
