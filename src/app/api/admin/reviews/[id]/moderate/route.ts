@@ -3,6 +3,7 @@ import { ModerateReviewSchema } from '@/types/admin-review-customization';
 import { moderateReview } from '@/services/admin-review.service';
 import { getAuthenticatedAdmin } from '@/lib/auth-helpers';
 import { getServiceSupabaseClient } from '@/lib/supabase/client';
+import { revalidateStorefrontCatalog } from '@/lib/cache-revalidation';
 
 export async function POST(
   req: NextRequest,
@@ -42,6 +43,8 @@ export async function POST(
       adminContext.user.id,
       adminContext.organization.id
     );
+
+    revalidateStorefrontCatalog();
 
     return NextResponse.json({ success: true, data: updated }, { status: 200 });
   } catch (error: unknown) {

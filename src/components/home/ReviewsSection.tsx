@@ -8,7 +8,7 @@ import { DEFAULT_HOMEPAGE_CONFIG, ReviewsCopy } from '@/types/homepage-settings'
 export interface DisplayReview {
   id: string | number;
   quote: string;
-  rating: number;
+  rating: number | null;
   author: TestimonialAuthor;
 }
 
@@ -23,10 +23,10 @@ export interface RawReviewItem {
   id: string;
   body?: string | null;
   title?: string | null;
-  rating: number;
+  rating?: number | null;
   customerName?: string;
   isVerified?: boolean;
-  productName?: string;
+  productName?: string | null;
   source?: string | null;
 }
 
@@ -56,12 +56,12 @@ function mapRawReviews(raw: RawReviewItem[]): DisplayReview[] {
   const dbReviews: DisplayReview[] = raw.map((r) => ({
     id: r.id,
     quote: r.body || r.title || 'Wonderful relaxing experience!',
-    rating: r.rating || 5,
+    rating: r.rating ?? null,
     author: {
       name: r.customerName || 'Verified Customer',
       initials: getInitials(r.customerName || 'Verified Customer'),
       roleOrStatus: r.isVerified ? 'Verified Purchaser' : 'Verified Review',
-      productContext: r.productName,
+      productContext: r.productName || undefined,
       location: r.source ? `via ${r.source}` : undefined,
     },
   }));
@@ -119,7 +119,8 @@ export default function ReviewsSection({ initialReviews, copy }: ReviewsSectionP
             <TestimonialCard
               key={rev.id}
               quote={rev.quote}
-              rating={rev.rating}
+              rating={rev.rating ?? 5}
+              showRating={rev.rating != null && rev.rating > 0}
               author={rev.author}
               size="md"
               data-testid={`testimonial-card-${rev.id}`}

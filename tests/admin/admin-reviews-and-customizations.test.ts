@@ -6,6 +6,7 @@ import {
   moderateReview,
   deleteReviewImage,
   createManualReview,
+  updateAdminReview,
 } from '@/services/admin-review.service';
 import {
   listAdminCustomizations,
@@ -432,6 +433,62 @@ describe('Phase 6F: Reviews & Customer Customization Management', () => {
           orgA
         )
       ).rejects.toThrow('Forbidden: Selected product does not belong to your organization');
+    });
+
+    it('creates a general store review without product or rating, and allows editing rating & featuring', async () => {
+      const storeReview = await createManualReview(
+        mockSupabase,
+        {
+          productId: null,
+          rating: null,
+          reviewerName: 'Tolu M.',
+          body: 'Customer service on WhatsApp was so warm and delivery was super fast!',
+          source: 'WhatsApp',
+          status: 'approved',
+          isFeatured: true,
+          featuredOrder: 1,
+        },
+        adminUserA,
+        orgA
+      );
+
+      expect(storeReview.productId).toBeNull();
+      expect(storeReview.productName).toBeNull();
+      expect(storeReview.rating).toBeNull();
+      expect(storeReview.isFeatured).toBe(true);
+      expect(storeReview.featuredOrder).toBe(1);
+
+      // Should appear in admin store reviews list, but not on any product page
+      const storeList = await listAdminReviews(mockSupabase, {
+        organizationId: orgA,
+        type: 'store',
+      });
+      expect(storeList.reviews.some((r) => r.id === storeReview.id)).toBe(true);
+
+      const prodReviews = await getProductReviews(mockSupabase, 'prod-safari-book');
+      expect(prodReviews.some((r) => r.id === storeReview.id)).toBe(false);
+
+      // Edit manual review rating and featured order
+      const updated = await updateAdminReview(
+        mockSupabase,
+        storeReview.id,
+        { rating: 5, featuredOrder: 2 },
+        adminUserA,
+        orgA
+      );
+      expect(updated.rating).toBe(5);
+      expect(updated.featuredOrder).toBe(2);
+
+      // Non-manual review cannot have its rating edited
+      await expect(
+        updateAdminReview(
+          mockSupabase,
+          'rev-approved-1',
+          { rating: 1 },
+          adminUserA,
+          orgA
+        )
+      ).rejects.toThrow('Only manually imported reviews can have their rating or content edited');
     });
   });
 

@@ -17,9 +17,9 @@ export interface SubmitReviewInput {
 export interface ReviewDetail {
   id: string;
   orderId: string | null;
-  productId: string;
-  productName?: string;
-  rating: number;
+  productId: string | null;
+  productName?: string | null;
+  rating: number | null;
   title: string | null;
   body: string | null;
   status: Database['public']['Enums']['review_status'];
@@ -28,6 +28,8 @@ export interface ReviewDetail {
   isManual?: boolean;
   source?: string | null;
   isVerified?: boolean;
+  isFeatured?: boolean;
+  featuredOrder?: number | null;
   images: {
     id: string;
     storagePath: string;
@@ -136,13 +138,20 @@ export async function submitReview(
     throw new Error(eligibility.reason || 'Not eligible to review this product');
   }
 
-  // 4. Insert review in 'pending' moderation status
+  // 4. Lookup organization_id from product and insert review in 'pending' moderation status
+  const { data: productRow } = await supabase
+    .from('products')
+    .select('organization_id')
+    .eq('id', input.productId)
+    .maybeSingle();
+
   const { data: review, error: revErr } = await supabase
     .from('reviews')
     .insert({
       customer_id: customerId,
       order_id: input.orderId,
       product_id: input.productId,
+      organization_id: productRow?.organization_id ?? null,
       rating: input.rating,
       title: input.title?.trim() || null,
       body: input.body?.trim() || null,
@@ -286,7 +295,9 @@ export async function getCustomerReviews(
 }
 
 /**
- * Fetches approved/published reviews across all products to display on the storefront homepage.
+ * Fetches approved/published reviews across all products and general store reviews
+ * to display on the storefront homepage. Featured reviews come first (ordered by
+ * featured_order ASC NULLS LAST), followed by the latest approved reviews.
  */
 export async function getStoreReviews(
   supabase: SupabaseClient<Database>,
@@ -296,6 +307,8 @@ export async function getStoreReviews(
     .from('reviews')
     .select('*')
     .eq('status', 'approved')
+    .order('is_featured', { ascending: false })
+    .order('featured_order', { ascending: true, nullsFirst: false })
     .order('created_at', { ascending: false })
     .limit(limit);
 
@@ -337,7 +350,7 @@ export async function getStoreReviews(
     id: r.id,
     orderId: r.order_id,
     productId: r.product_id,
-    productName: productMap.get(r.product_id) || 'Mindful Keepsake',
+    productName: r.product_id ? (productMap.get(r.product_id) ?? null) : null,
     rating: r.rating,
     title: r.title,
     body: r.body,
@@ -347,6 +360,8 @@ export async function getStoreReviews(
     isManual: r.is_manual ?? false,
     source: r.source ?? null,
     isVerified: Boolean(r.order_id && r.customer_id),
+    isFeatured: r.is_featured ?? false,
+    featuredOrder: r.featured_order ?? null,
     images: imageMap.get(r.id) || [],
   }));
 }

@@ -234,7 +234,9 @@ export async function GET(
       .eq('order_id', order.id);
 
     const reviewedProductIds = new Set(
-      (existingReviews || []).map((r: { product_id: string }) => r.product_id)
+      (existingReviews || [])
+        .map((r: { product_id: string | null }) => r.product_id)
+        .filter((id): id is string => Boolean(id))
     );
 
     const formattedItems = (orderItems || []).map((item) => {

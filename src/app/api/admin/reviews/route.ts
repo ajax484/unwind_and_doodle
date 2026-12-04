@@ -3,6 +3,7 @@ import { AdminReviewFilterSchema, CreateManualReviewSchema } from '@/types/admin
 import { listAdminReviews, createManualReview } from '@/services/admin-review.service';
 import { getAuthenticatedAdmin } from '@/lib/auth-helpers';
 import { getServiceSupabaseClient } from '@/lib/supabase/client';
+import { revalidateStorefrontCatalog } from '@/lib/cache-revalidation';
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,6 +16,8 @@ export async function GET(req: NextRequest) {
       status: url.searchParams.get('status') || undefined,
       rating: url.searchParams.get('rating') || undefined,
       productId: url.searchParams.get('productId') || undefined,
+      type: url.searchParams.get('type') || undefined,
+      featured: url.searchParams.get('featured') || undefined,
       page: url.searchParams.get('page') || undefined,
       limit: url.searchParams.get('limit') || undefined,
     };
@@ -77,6 +80,8 @@ export async function POST(req: NextRequest) {
       adminContext.user.id,
       adminContext.organization.id
     );
+
+    revalidateStorefrontCatalog();
 
     return NextResponse.json(
       {

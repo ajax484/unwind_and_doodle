@@ -40,7 +40,7 @@ export function CreateManualReviewModal({
   const [attributionMode, setAttributionMode] = useState<'standalone' | 'order'>('standalone');
   const [reviewerName, setReviewerName] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<OrderOption | null>(null);
-  const [rating, setRating] = useState<number>(5);
+  const [rating, setRating] = useState<number | null>(5);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
@@ -49,6 +49,8 @@ export function CreateManualReviewModal({
     new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)
   );
   const [status, setStatus] = useState<'approved' | 'pending'>('approved');
+  const [isFeatured, setIsFeatured] = useState(false);
+  const [featuredOrder, setFeaturedOrder] = useState('');
   const [images, setImages] = useState<ReviewImage[]>([]);
 
   // Async data & UI states
@@ -75,16 +77,13 @@ export function CreateManualReviewModal({
           name: p.name,
         }));
         setProducts(prods);
-        if (prods.length > 0 && !productId) {
-          setProductId(prods[0].id);
-        }
       }
     } catch {
       // Fallback silently if fetching fails
     } finally {
       setLoadingProducts(false);
     }
-  }, [productId]);
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -183,10 +182,6 @@ export function CreateManualReviewModal({
   // Submit manual review
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!productId) {
-      setError('Please select a product.');
-      return;
-    }
     if (!reviewerName.trim()) {
       setError('Reviewer name is required.');
       return;
@@ -200,8 +195,9 @@ export function CreateManualReviewModal({
       setIsSubmitting(true);
       setError(null);
 
+      const parsedOrder = featuredOrder.trim() ? Number(featuredOrder.trim()) : null;
       const payload = {
-        productId,
+        productId: productId || null,
         rating,
         reviewerName: reviewerName.trim(),
         title: title.trim() || undefined,
@@ -210,6 +206,8 @@ export function CreateManualReviewModal({
         customerId: attributionMode === 'order' && selectedOrder ? selectedOrder.customerId : undefined,
         source: source.trim() || undefined,
         status,
+        isFeatured: status === 'approved' ? isFeatured : false,
+        featuredOrder: status === 'approved' && isFeatured ? parsedOrder : null,
         createdAt: createdAt ? new Date(createdAt).toISOString() : undefined,
         images: images.map((img) => ({ storagePath: img.storagePath })),
       };
@@ -250,9 +248,11 @@ export function CreateManualReviewModal({
             </div>
           )}
 
-          {/* Product Selector */}
+          {/* Product Selector (Optional) */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Product</label>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Product <span className="text-slate-400 font-normal">(Optional — leave blank for general store review)</span>
+            </label>
             {loadingProducts ? (
               <div className="flex items-center gap-2 text-xs text-slate-500 py-2">
                 <Spinner size="sm" /> Loading products...
@@ -262,9 +262,8 @@ export function CreateManualReviewModal({
                 value={productId}
                 onChange={(e) => setProductId(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-hidden focus:border-rose-400"
-                required
               >
-                <option value="">Select a product...</option>
+                <option value="">General Store Review (No specific product)</option>
                 {products.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.name}
@@ -377,9 +376,22 @@ export function CreateManualReviewModal({
             />
           </div>
 
-          {/* Rating */}
+          {/* Rating (Optional) */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Rating</label>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block text-xs font-semibold text-slate-700">
+                Rating <span className="text-slate-400 font-normal">(Optional)</span>
+              </label>
+              {rating !== null && (
+                <button
+                  type="button"
+                  onClick={() => setRating(null)}
+                  className="text-[11px] font-medium text-slate-500 hover:text-rose-600 cursor-pointer"
+                >
+                  Clear rating
+                </button>
+              )}
+            </div>
             <div className="flex items-center gap-1.5 text-2xl">
               {[1, 2, 3, 4, 5].map((star) => (
                 <button
@@ -389,7 +401,7 @@ export function CreateManualReviewModal({
                   onMouseEnter={() => setHoverRating(star)}
                   onMouseLeave={() => setHoverRating(null)}
                   className={`cursor-pointer transition-transform hover:scale-110 ${
-                    (hoverRating !== null ? hoverRating >= star : rating >= star)
+                    (hoverRating !== null ? hoverRating >= star : (rating ?? 0) >= star)
                       ? 'text-amber-400'
                       : 'text-slate-300'
                   }`}
@@ -398,7 +410,9 @@ export function CreateManualReviewModal({
                   ★
                 </button>
               ))}
-              <span className="ml-2 text-xs font-semibold text-slate-600">{rating} out of 5</span>
+              <span className="ml-2 text-xs font-semibold text-slate-600">
+                {rating !== null ? `${rating} out of 5` : 'No star rating (written feedback only)'}
+              </span>
             </div>
           </div>
 
@@ -565,6 +579,37 @@ export function CreateManualReviewModal({
               </label>
             </div>
           </div>
+
+          {/* Homepage Featuring */}
+          {status === 'approved' && (
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+              <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={isFeatured}
+                  onChange={(e) => setIsFeatured(e.target.checked)}
+                  className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                />
+                <span>Feature on Homepage</span>
+              </label>
+              {isFeatured && (
+                <div className="flex items-center gap-2 pl-6">
+                  <label className="text-[11px] font-medium text-slate-600">
+                    Sort Position (Optional):
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={featuredOrder}
+                    onChange={(e) => setFeaturedOrder(e.target.value)}
+                    placeholder="e.g. 1"
+                    className="w-24 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-hidden focus:border-rose-400"
+                  />
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Footer Actions */}

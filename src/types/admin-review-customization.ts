@@ -9,6 +9,8 @@ export const AdminReviewFilterSchema = z.object({
   status: z.enum(['all', 'pending', 'approved', 'rejected']).optional(),
   rating: z.coerce.number().int().min(1).max(5).optional(),
   productId: z.string().optional(),
+  type: z.enum(['all', 'product', 'store']).optional(),
+  featured: z.enum(['all', 'featured', 'unfeatured']).optional(),
   page: z.coerce.number().int().positive().default(1),
   limit: z.coerce.number().int().positive().max(100).default(25),
 });
@@ -16,8 +18,16 @@ export const AdminReviewFilterSchema = z.object({
 export type AdminReviewFilterInput = z.input<typeof AdminReviewFilterSchema>;
 
 export const CreateManualReviewSchema = z.object({
-  productId: z.string().min(1, 'Product is required'),
-  rating: z.coerce.number().int().min(1).max(5),
+  productId: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  rating: z.preprocess(
+    (v) => (v === '' || v === undefined ? null : v),
+    z.coerce.number().int().min(1).max(5).nullable()
+  ),
   reviewerName: z.string().trim().min(1, 'Reviewer name is required').max(100),
   title: z.string().trim().max(150).optional().nullable(),
   body: z.string().trim().min(1, 'Review content is required').max(3000),
@@ -25,6 +35,11 @@ export const CreateManualReviewSchema = z.object({
   customerId: z.string().optional().nullable(),
   source: z.string().trim().max(50).optional().nullable(),
   status: z.enum(['approved', 'pending']).default('approved'),
+  isFeatured: z.boolean().optional(),
+  featuredOrder: z.preprocess(
+    (v) => (v === '' || v === undefined ? null : v),
+    z.coerce.number().int().min(1).max(999).nullable().optional()
+  ),
   createdAt: z.string().optional().nullable(),
   images: z
     .array(
@@ -39,6 +54,30 @@ export const CreateManualReviewSchema = z.object({
 });
 
 export type CreateManualReviewInput = z.infer<typeof CreateManualReviewSchema>;
+
+export const UpdateReviewSchema = z.object({
+  productId: z
+    .string()
+    .trim()
+    .optional()
+    .nullable()
+    .transform((v) => (v === '' ? null : v)),
+  rating: z.preprocess(
+    (v) => (v === '' ? null : v),
+    z.coerce.number().int().min(1).max(5).nullable().optional()
+  ),
+  reviewerName: z.string().trim().min(1).max(100).optional(),
+  title: z.string().trim().max(150).optional().nullable(),
+  body: z.string().trim().min(1).max(3000).optional(),
+  source: z.string().trim().max(50).optional().nullable(),
+  isFeatured: z.boolean().optional(),
+  featuredOrder: z.preprocess(
+    (v) => (v === '' ? null : v),
+    z.coerce.number().int().min(1).max(999).nullable().optional()
+  ),
+});
+
+export type UpdateReviewInput = z.infer<typeof UpdateReviewSchema>;
 
 export const ModerateReviewSchema = z.object({
   action: z.enum(['approve', 'reject']),
@@ -81,12 +120,12 @@ export interface AdminReviewListItem {
   customerId: string | null;
   customerName: string;
   customerEmail: string;
-  productId: string;
-  productName: string;
-  productSlug: string;
+  productId: string | null;
+  productName: string | null;
+  productSlug: string | null;
   orderId: string | null;
   orderNumber: string | null;
-  rating: number;
+  rating: number | null;
   title: string | null;
   body: string | null;
   status: 'pending' | 'approved' | 'rejected';
@@ -95,6 +134,8 @@ export interface AdminReviewListItem {
   createdAt: string;
   isManual?: boolean;
   source?: string | null;
+  isFeatured: boolean;
+  featuredOrder: number | null;
 }
 
 export interface AdminReviewSummaryKPIs {
@@ -121,13 +162,13 @@ export interface AdminReviewDetail {
   customerId: string | null;
   customerName: string;
   customerEmail: string;
-  productId: string;
-  productName: string;
-  productSlug: string;
+  productId: string | null;
+  productName: string | null;
+  productSlug: string | null;
   orderId: string | null;
   orderNumber: string | null;
   orderStatus: string;
-  rating: number;
+  rating: number | null;
   title: string | null;
   body: string | null;
   status: 'pending' | 'approved' | 'rejected';
@@ -136,6 +177,8 @@ export interface AdminReviewDetail {
   images: AdminReviewImageItem[];
   isManual?: boolean;
   source?: string | null;
+  isFeatured: boolean;
+  featuredOrder: number | null;
 }
 
 // ==========================================

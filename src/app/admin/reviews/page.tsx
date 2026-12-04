@@ -40,7 +40,10 @@ export default function AdminReviewsPage() {
   const [searchTerm, setSearchTerm] = useState(searchParams.get('search') || '');
   const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || 'all');
   const [ratingFilter, setRatingFilter] = useState(searchParams.get('rating') || 'all');
+  const [typeFilter, setTypeFilter] = useState(searchParams.get('type') || 'all');
+  const [featuredFilter, setFeaturedFilter] = useState(searchParams.get('featured') || 'all');
   const [page, setPage] = useState(Number(searchParams.get('page')) || 1);
+  const [updatingFeatureId, setUpdatingFeatureId] = useState<string | null>(null);
 
   const fetchReviews = useCallback(async () => {
     try {
@@ -51,6 +54,8 @@ export default function AdminReviewsPage() {
       if (searchTerm) params.set('search', searchTerm);
       if (statusFilter !== 'all') params.set('status', statusFilter);
       if (ratingFilter !== 'all') params.set('rating', ratingFilter);
+      if (typeFilter !== 'all') params.set('type', typeFilter);
+      if (featuredFilter !== 'all') params.set('featured', featuredFilter);
       if (page > 1) params.set('page', page.toString());
       params.set('limit', '25');
 
@@ -69,19 +74,28 @@ export default function AdminReviewsPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchTerm, statusFilter, ratingFilter, page]);
+  }, [searchTerm, statusFilter, ratingFilter, typeFilter, featuredFilter, page]);
 
   useEffect(() => {
     fetchReviews();
   }, [fetchReviews]);
 
   const updateUrl = useCallback(
-    (newSearch: string, newStatus: string, newRating: string, newPage: number) => {
+    (
+      newSearch: string,
+      newStatus: string,
+      newRating: string,
+      newType: string,
+      newFeatured: string,
+      newPage: number
+    ) => {
       startTransition(() => {
         const params = new URLSearchParams();
         if (newSearch) params.set('search', newSearch);
         if (newStatus !== 'all') params.set('status', newStatus);
         if (newRating !== 'all') params.set('rating', newRating);
+        if (newType !== 'all') params.set('type', newType);
+        if (newFeatured !== 'all') params.set('featured', newFeatured);
         if (newPage > 1) params.set('page', newPage.toString());
 
         router.replace(`/admin/reviews?${params.toString()}`);
@@ -94,24 +108,95 @@ export default function AdminReviewsPage() {
     const val = e.target.value;
     setSearchTerm(val);
     setPage(1);
-    updateUrl(val, statusFilter, ratingFilter, 1);
+    updateUrl(val, statusFilter, ratingFilter, typeFilter, featuredFilter, 1);
   };
 
   const handleStatusChange = (val: string) => {
     setStatusFilter(val);
     setPage(1);
-    updateUrl(searchTerm, val, ratingFilter, 1);
+    updateUrl(searchTerm, val, ratingFilter, typeFilter, featuredFilter, 1);
   };
 
   const handleRatingChange = (val: string) => {
     setRatingFilter(val);
     setPage(1);
-    updateUrl(searchTerm, statusFilter, val, 1);
+    updateUrl(searchTerm, statusFilter, val, typeFilter, featuredFilter, 1);
+  };
+
+  const handleTypeChange = (val: string) => {
+    setTypeFilter(val);
+    setPage(1);
+    updateUrl(searchTerm, statusFilter, ratingFilter, val, featuredFilter, 1);
+  };
+
+  const handleFeaturedFilterChange = (val: string) => {
+    setFeaturedFilter(val);
+    setPage(1);
+    updateUrl(searchTerm, statusFilter, ratingFilter, typeFilter, val, 1);
   };
 
   const handlePageChange = (newPage: number) => {
     setPage(newPage);
-    updateUrl(searchTerm, statusFilter, ratingFilter, newPage);
+    updateUrl(searchTerm, statusFilter, ratingFilter, typeFilter, featuredFilter, newPage);
+  };
+
+  const handleToggleFeatured = async (
+    review: AdminReviewListItem,
+    e: React.MouseEvent
+  ) => {
+    e.stopPropagation();
+    if (review.status !== 'approved') return;
+    try {
+      setUpdatingFeatureId(review.id);
+      const res = await fetch(`/api/admin/reviews/${review.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isFeatured: !review.isFeatured }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        toast.success(
+          !review.isFeatured
+            ? 'Review featured on homepage'
+            : 'Review removed from homepage featured list'
+        );
+        await fetchReviews();
+      } else {
+        toast.error(json.error || 'Failed to update featured status');
+      }
+    } catch {
+      toast.error('Error updating featured status');
+    } finally {
+      setUpdatingFeatureId(null);
+    }
+  };
+
+  const handleUpdateFeaturedOrder = async (reviewId: string, rawVal: string) => {
+    const trimmed = rawVal.trim();
+    const parsed = trimmed ? Number(trimmed) : null;
+    if (parsed !== null && (!Number.isInteger(parsed) || parsed < 1)) {
+      toast.error('Sort position must be a positive whole number');
+      return;
+    }
+    try {
+      setUpdatingFeatureId(reviewId);
+      const res = await fetch(`/api/admin/reviews/${reviewId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ featuredOrder: parsed }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        toast.success('Homepage sort order updated');
+        await fetchReviews();
+      } else {
+        toast.error(json.error || 'Failed to update sort order');
+      }
+    } catch {
+      toast.error('Error updating sort order');
+    } finally {
+      setUpdatingFeatureId(null);
+    }
   };
 
   const handleModerateQuick = async (
@@ -142,7 +227,10 @@ export default function AdminReviewsPage() {
     }
   };
 
-  const renderStars = (rating: number) => {
+  const renderStars = (rating: number | null) => {
+    if (rating === null || rating === undefined) {
+      return <span className="text-[11px] text-slate-400 italic">No rating</span>;
+    }
     return (
       <div className="flex items-center text-amber-400 text-xs">
         {'★'.repeat(rating)}
@@ -181,7 +269,7 @@ export default function AdminReviewsPage() {
               : 'text-slate-600 hover:bg-slate-50'
           }`}
         >
-          Product Reviews
+          All Reviews
         </button>
         <button
           type="button"
@@ -289,6 +377,28 @@ export default function AdminReviewsPage() {
             ))}
           </div>
 
+          {/* Type Filter */}
+          <select
+            value={typeFilter}
+            onChange={(e) => handleTypeChange(e.target.value)}
+            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium"
+          >
+            <option value="all">Type: All</option>
+            <option value="product">Product Reviews</option>
+            <option value="store">Store Reviews</option>
+          </select>
+
+          {/* Featured Filter */}
+          <select
+            value={featuredFilter}
+            onChange={(e) => handleFeaturedFilterChange(e.target.value)}
+            className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium"
+          >
+            <option value="all">Homepage: All</option>
+            <option value="featured">Featured Only</option>
+            <option value="unfeatured">Not Featured</option>
+          </select>
+
           {/* Rating */}
           <select
             value={ratingFilter}
@@ -341,10 +451,11 @@ export default function AdminReviewsPage() {
               <table className="w-full text-left text-xs text-slate-600">
                 <thead className="bg-slate-50/80 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
                   <tr>
-                    <th className="py-3.5 px-4 font-semibold">Product</th>
+                    <th className="py-3.5 px-4 font-semibold">Product / Scope</th>
                     <th className="py-3.5 px-4 font-semibold">Customer</th>
                     <th className="py-3.5 px-4 font-semibold">Rating & Review</th>
                     <th className="py-3.5 px-4 font-semibold text-center">Status</th>
+                    <th className="py-3.5 px-4 font-semibold text-center">Homepage</th>
                     <th className="py-3.5 px-4 font-semibold">Submitted</th>
                     <th className="py-3.5 px-4 font-semibold text-right">Moderation</th>
                   </tr>
@@ -352,15 +463,21 @@ export default function AdminReviewsPage() {
                 <tbody className="divide-y divide-slate-100">
                   {reviews.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-50/60 transition-colors">
-                      {/* Product */}
+                      {/* Product / Scope */}
                       <td className="py-3.5 px-4">
-                        <Link
-                          href={`/admin/products/${r.productId}`}
-                          className="font-semibold text-slate-900 hover:text-rose-500 block truncate max-w-xs"
-                        >
-                          {r.productName}
-                        </Link>
-                        <span className="text-[10px] text-slate-400 font-mono block">
+                        {r.productId ? (
+                          <Link
+                            href={`/admin/products/${r.productId}`}
+                            className="font-semibold text-slate-900 hover:text-rose-500 block truncate max-w-xs"
+                          >
+                            {r.productName || 'Unknown Product'}
+                          </Link>
+                        ) : (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                            Store Review
+                          </span>
+                        )}
+                        <span className="text-[10px] text-slate-400 font-mono block mt-0.5">
                           {r.orderNumber ? `Order #${r.orderNumber}` : r.isManual ? 'Manual Testimonial' : '—'}
                         </span>
                       </td>
@@ -421,6 +538,52 @@ export default function AdminReviewsPage() {
                         </span>
                       </td>
 
+                      {/* Homepage Featured & Sort Order */}
+                      <td className="py-3.5 px-4 text-center">
+                        {r.status === 'approved' ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleFeatured(r, e)}
+                              disabled={updatingFeatureId === r.id}
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                r.isFeatured
+                                  ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                  : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {r.isFeatured ? '★ Featured' : 'Feature'}
+                            </button>
+                            {r.isFeatured && (
+                              <input
+                                type="number"
+                                min={1}
+                                max={999}
+                                defaultValue={r.featuredOrder ?? ''}
+                                placeholder="#"
+                                title="Homepage sort position (lower appears first)"
+                                onClick={(e) => e.stopPropagation()}
+                                onBlur={(e) => {
+                                  const next = e.target.value.trim();
+                                  const current = r.featuredOrder !== null ? String(r.featuredOrder) : '';
+                                  if (next !== current) {
+                                    handleUpdateFeaturedOrder(r.id, next);
+                                  }
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    (e.target as HTMLInputElement).blur();
+                                  }
+                                }}
+                                className="w-12 px-1.5 py-0.5 text-center bg-white border border-slate-200 rounded-lg text-[11px] font-mono text-slate-700 focus:outline-hidden focus:border-rose-400"
+                              />
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-300">—</span>
+                        )}
+                      </td>
+
                       {/* Submitted Date */}
                       <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500">
                         {new Date(r.createdAt).toLocaleDateString('en-GB', {
@@ -476,7 +639,9 @@ export default function AdminReviewsPage() {
                   className="p-4 rounded-2xl bg-slate-50/60 border border-slate-100 space-y-2 text-xs"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-bold text-slate-900 truncate max-w-xs">{r.productName}</span>
+                    <span className="font-bold text-slate-900 truncate max-w-xs">
+                      {r.productId ? (r.productName || 'Unknown Product') : 'Store Review'}
+                    </span>
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         r.status === 'approved'

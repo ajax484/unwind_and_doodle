@@ -7,6 +7,7 @@ import {
   AdminReviewDetail,
   AdminReviewImageItem,
   CreateManualReviewInput,
+  UpdateReviewInput,
 } from '@/types/admin-review-customization';
 import { publishDomainEvent } from './events.service';
 
@@ -17,7 +18,7 @@ export async function listAdminReviews(
   supabase: SupabaseClient<Database>,
   filters: AdminReviewFilterInput & { organizationId: string }
 ): Promise<AdminReviewListResponse> {
-  const { organizationId, search, status, rating, productId, page = 1, limit = 25 } = filters;
+  const { organizationId, search, status, rating, productId, type, featured, page = 1, limit = 25 } = filters;
 
   // 1. Fetch organization products
   const { data: orgProducts } = await supabase
@@ -28,31 +29,25 @@ export async function listAdminReviews(
   const orgProductMap = new Map((orgProducts || []).map((p) => [p.id, p]));
   const orgProductIds = Array.from(orgProductMap.keys());
 
-  if (orgProductIds.length === 0) {
-    return {
-      reviews: [],
-      summary: {
-        totalReviews: 0,
-        pendingCount: 0,
-        approvedCount: 0,
-        rejectedCount: 0,
-        averageRating: 5.0,
-      },
-      pagination: { page: 1, limit, total: 0, totalPages: 1 },
-    };
+  // 2. Fetch all reviews belonging to this organization (direct organization_id or via org products)
+  const [byOrgResult, byProductResult] = await Promise.all([
+    supabase.from('reviews').select('*').eq('organization_id', organizationId),
+    orgProductIds.length > 0
+      ? supabase.from('reviews').select('*').in('product_id', orgProductIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+
+  if (byOrgResult.error) {
+    throw new Error(`Failed to fetch reviews: ${byOrgResult.error.message}`);
+  }
+  if (byProductResult.error) {
+    throw new Error(`Failed to fetch reviews: ${byProductResult.error.message}`);
   }
 
-  // 2. Fetch all reviews for organization products
-  const { data: rawReviews, error: revErr } = await supabase
-    .from('reviews')
-    .select('*')
-    .in('product_id', orgProductIds);
-
-  if (revErr) {
-    throw new Error(`Failed to fetch reviews: ${revErr.message}`);
-  }
-
-  const allReviews = rawReviews || [];
+  const reviewMap = new Map<string, NonNullable<typeof byOrgResult.data>[number]>();
+  for (const r of byOrgResult.data || []) reviewMap.set(r.id, r);
+  for (const r of byProductResult.data || []) reviewMap.set(r.id, r);
+  const allReviews = Array.from(reviewMap.values());
   if (allReviews.length === 0) {
     return {
       reviews: [],
@@ -94,7 +89,7 @@ export async function listAdminReviews(
 
   // 4. Map reviews
   const mappedList: AdminReviewListItem[] = allReviews.map((r) => {
-    const prod = orgProductMap.get(r.product_id);
+    const prod = r.product_id ? orgProductMap.get(r.product_id) : null;
     const cust = r.customer_id ? customerMap.get(r.customer_id) : null;
     const ord = r.order_id ? orderMap.get(r.order_id) : null;
 
@@ -108,8 +103,8 @@ export async function listAdminReviews(
       customerName: custName,
       customerEmail: cust?.email || 'N/A',
       productId: r.product_id,
-      productName: prod?.name || 'Unknown Product',
-      productSlug: prod?.slug || '',
+      productName: prod?.name || null,
+      productSlug: prod?.slug || null,
       orderId: r.order_id,
       orderNumber: ord?.order_number || (r.order_id ? r.order_id.substring(0, 8).toUpperCase() : null),
       rating: r.rating,
@@ -121,26 +116,32 @@ export async function listAdminReviews(
       createdAt: r.created_at,
       isManual: r.is_manual ?? false,
       source: r.source ?? null,
+      isFeatured: r.is_featured ?? false,
+      featuredOrder: r.featured_order ?? null,
     };
   });
 
-  // 5. Calculate KPI summaries
+  // 5. Calculate KPI summaries (exclude unrated reviews from averageRating)
   let pendingCount = 0;
   let approvedCount = 0;
   let rejectedCount = 0;
   let totalRatingSum = 0;
+  let ratedCount = 0;
 
   for (const r of mappedList) {
     if (r.status === 'pending') pendingCount++;
     else if (r.status === 'approved') approvedCount++;
     else if (r.status === 'rejected') rejectedCount++;
 
-    totalRatingSum += r.rating;
+    if (typeof r.rating === 'number') {
+      totalRatingSum += r.rating;
+      ratedCount++;
+    }
   }
 
   const averageRating =
-    mappedList.length > 0
-      ? Math.round((totalRatingSum / mappedList.length) * 10) / 10
+    ratedCount > 0
+      ? Math.round((totalRatingSum / ratedCount) * 10) / 10
       : 5.0;
 
   // 6. Apply Search & Filters
@@ -152,7 +153,7 @@ export async function listAdminReviews(
       (r) =>
         r.customerName.toLowerCase().includes(q) ||
         r.customerEmail.toLowerCase().includes(q) ||
-        r.productName.toLowerCase().includes(q) ||
+        (r.productName && r.productName.toLowerCase().includes(q)) ||
         (r.title && r.title.toLowerCase().includes(q)) ||
         (r.body && r.body.toLowerCase().includes(q))
     );
@@ -168,6 +169,18 @@ export async function listAdminReviews(
 
   if (productId) {
     filtered = filtered.filter((r) => r.productId === productId);
+  }
+
+  if (type === 'store') {
+    filtered = filtered.filter((r) => !r.productId);
+  } else if (type === 'product') {
+    filtered = filtered.filter((r) => Boolean(r.productId));
+  }
+
+  if (featured === 'featured') {
+    filtered = filtered.filter((r) => r.isFeatured);
+  } else if (featured === 'unfeatured') {
+    filtered = filtered.filter((r) => !r.isFeatured);
   }
 
   // Sort newest first
@@ -216,14 +229,20 @@ export async function getAdminReviewDetail(
     throw new Error(`Review not found: ${reviewId}`);
   }
 
-  // 2. Fetch product and verify organization ownership
-  const { data: product, error: prodErr } = await supabase
-    .from('products')
-    .select('id, name, slug, organization_id')
-    .eq('id', review.product_id)
-    .single();
+  // 2. Fetch product (if linked) and verify organization ownership
+  let product: { id: string; name: string; slug: string; organization_id: string } | null = null;
+  if (review.product_id) {
+    const { data: prodRow, error: prodErr } = await supabase
+      .from('products')
+      .select('id, name, slug, organization_id')
+      .eq('id', review.product_id)
+      .single();
 
-  if (prodErr || !product || product.organization_id !== organizationId) {
+    if (prodErr || !prodRow || prodRow.organization_id !== organizationId) {
+      throw new Error('Forbidden: Review belongs to another organization');
+    }
+    product = prodRow;
+  } else if (review.organization_id !== organizationId) {
     throw new Error('Forbidden: Review belongs to another organization');
   }
 
@@ -268,8 +287,8 @@ export async function getAdminReviewDetail(
     customerName,
     customerEmail: customer?.email || 'N/A',
     productId: review.product_id,
-    productName: product.name,
-    productSlug: product.slug,
+    productName: product?.name ?? null,
+    productSlug: product?.slug ?? null,
     orderId: review.order_id,
     orderNumber: order?.order_number || (review.order_id ? review.order_id.substring(0, 8).toUpperCase() : 'N/A'),
     orderStatus: order?.status || 'N/A',
@@ -282,6 +301,8 @@ export async function getAdminReviewDetail(
     images: imageItems,
     isManual: review.is_manual ?? false,
     source: review.source ?? null,
+    isFeatured: review.is_featured ?? false,
+    featuredOrder: review.featured_order ?? null,
   };
 }
 
@@ -302,12 +323,19 @@ export async function moderateReview(
   const nextStatus = action === 'approve' ? 'approved' : 'rejected';
   const publishedAt = action === 'approve' ? new Date().toISOString() : null;
 
+  const updateFields: Database['public']['Tables']['reviews']['Update'] = {
+    status: nextStatus,
+    published_at: publishedAt,
+  };
+
+  if (nextStatus === 'rejected') {
+    updateFields.is_featured = false;
+    updateFields.featured_order = null;
+  }
+
   const { data: updated, error: updateErr } = await supabase
     .from('reviews')
-    .update({
-      status: nextStatus,
-      published_at: publishedAt,
-    } as Database['public']['Tables']['reviews']['Update'])
+    .update(updateFields)
     .eq('id', reviewId)
     .select()
     .single();
@@ -394,15 +422,17 @@ export async function createManualReview(
   adminUserId: string,
   organizationId: string
 ): Promise<AdminReviewDetail> {
-  // 1. Verify product belongs to this organization
-  const { data: product, error: prodErr } = await supabase
-    .from('products')
-    .select('id, name, slug, organization_id')
-    .eq('id', input.productId)
-    .single();
+  // 1. If productId is provided, verify product belongs to this organization
+  if (input.productId) {
+    const { data: product, error: prodErr } = await supabase
+      .from('products')
+      .select('id, name, slug, organization_id')
+      .eq('id', input.productId)
+      .single();
 
-  if (prodErr || !product || product.organization_id !== organizationId) {
-    throw new Error('Forbidden: Selected product does not belong to your organization');
+    if (prodErr || !product || product.organization_id !== organizationId) {
+      throw new Error('Forbidden: Selected product does not belong to your organization');
+    }
   }
 
   // 2. If orderId is provided, verify order belongs to this organization
@@ -422,25 +452,30 @@ export async function createManualReview(
     }
   }
 
-  // 3. Prepare status & publication timestamp
+  // 3. Prepare status, publication timestamp & homepage featuring
   const status = input.status || 'approved';
   const publishedAt = status === 'approved' ? new Date().toISOString() : null;
   const createdAt = input.createdAt ? new Date(input.createdAt).toISOString() : new Date().toISOString();
+  const isFeatured = status === 'approved' ? Boolean(input.isFeatured) : false;
+  const featuredOrder = isFeatured ? (input.featuredOrder ?? null) : null;
 
   // 4. Insert review
   const { data: inserted, error: insertErr } = await supabase
     .from('reviews')
     .insert({
-      product_id: input.productId,
+      organization_id: organizationId,
+      product_id: input.productId || null,
       customer_id: resolvedCustomerId,
       order_id: input.orderId || null,
-      rating: input.rating,
+      rating: input.rating ?? null,
       title: input.title?.trim() || null,
       body: input.body.trim(),
       status,
       reviewer_name: input.reviewerName.trim(),
       is_manual: true,
       source: input.source?.trim() || null,
+      is_featured: isFeatured,
+      featured_order: featuredOrder,
       created_at: createdAt,
       published_at: publishedAt,
     } as Database['public']['Tables']['reviews']['Insert'])
@@ -502,4 +537,94 @@ export async function createManualReview(
   });
 
   return getAdminReviewDetail(supabase, inserted.id, organizationId);
+}
+
+/**
+ * Updates an existing review:
+ * - Any approved review can have `isFeatured` and `featuredOrder` updated for homepage display.
+ * - Manual reviews (`isManual === true`) can also have `rating`, `productId`, `reviewerName`,
+ *   `title`, `body`, and `source` updated.
+ */
+export async function updateAdminReview(
+  supabase: SupabaseClient<Database>,
+  reviewId: string,
+  input: UpdateReviewInput,
+  adminUserId: string,
+  organizationId: string
+): Promise<AdminReviewDetail> {
+  const detail = await getAdminReviewDetail(supabase, reviewId, organizationId);
+
+  const isEditingContent =
+    input.rating !== undefined ||
+    input.productId !== undefined ||
+    input.reviewerName !== undefined ||
+    input.title !== undefined ||
+    input.body !== undefined ||
+    input.source !== undefined;
+
+  if (isEditingContent && !detail.isManual) {
+    throw new Error('Only manually imported reviews can have their rating or content edited');
+  }
+
+  if (input.isFeatured === true && detail.status !== 'approved') {
+    throw new Error('Only approved reviews can be featured on the homepage');
+  }
+
+  if (input.productId !== undefined && input.productId !== null) {
+    const { data: product, error: prodErr } = await supabase
+      .from('products')
+      .select('id, organization_id')
+      .eq('id', input.productId)
+      .single();
+
+    if (prodErr || !product || product.organization_id !== organizationId) {
+      throw new Error('Forbidden: Selected product does not belong to your organization');
+    }
+  }
+
+  const updateFields: Database['public']['Tables']['reviews']['Update'] = {};
+
+  if (input.productId !== undefined) updateFields.product_id = input.productId;
+  if (input.rating !== undefined) updateFields.rating = input.rating;
+  if (input.reviewerName !== undefined) updateFields.reviewer_name = input.reviewerName.trim();
+  if (input.title !== undefined) updateFields.title = input.title?.trim() || null;
+  if (input.body !== undefined) updateFields.body = input.body.trim();
+  if (input.source !== undefined) updateFields.source = input.source?.trim() || null;
+
+  if (input.isFeatured !== undefined) {
+    updateFields.is_featured = input.isFeatured;
+    if (!input.isFeatured) {
+      updateFields.featured_order = null;
+    }
+  }
+  if (input.featuredOrder !== undefined && (input.isFeatured ?? detail.isFeatured)) {
+    updateFields.featured_order = input.featuredOrder;
+  }
+
+  const { error: updateErr } = await supabase
+    .from('reviews')
+    .update(updateFields)
+    .eq('id', reviewId);
+
+  if (updateErr) {
+    throw new Error(`Failed to update review: ${updateErr.message}`);
+  }
+
+  await supabase.from('audit_logs').insert({
+    organization_id: organizationId,
+    actor_id: adminUserId,
+    user_id: adminUserId,
+    action: 'review.updated' as any,
+    entity_type: 'review',
+    entity_id: reviewId,
+    before_data: {
+      productId: detail.productId,
+      rating: detail.rating,
+      isFeatured: detail.isFeatured,
+      featuredOrder: detail.featuredOrder,
+    } as Json,
+    after_data: updateFields as unknown as Json,
+  } as unknown as Database['public']['Tables']['audit_logs']['Insert']);
+
+  return getAdminReviewDetail(supabase, reviewId, organizationId);
 }

@@ -19,6 +19,15 @@ export default function AdminReviewDetailPage({
   const [modReason, setModReason] = useState('');
   const [modSuccess, setModSuccess] = useState<string | null>(null);
 
+  // Edit rating / product (for manual reviews) & homepage featuring (for approved reviews)
+  const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
+  const [editRating, setEditRating] = useState<number | null>(null);
+  const [editProductId, setEditProductId] = useState<string>('');
+  const [editFeatured, setEditFeatured] = useState(false);
+  const [editFeaturedOrder, setEditFeaturedOrder] = useState('');
+  const [savingEdits, setSavingEdits] = useState(false);
+  const [editMessage, setEditMessage] = useState<string | null>(null);
+
   const fetchDetail = useCallback(async () => {
     try {
       setLoading(true);
@@ -29,6 +38,14 @@ export default function AdminReviewDetailPage({
 
       if (res.ok && json.success) {
         setData(json.data);
+        setEditRating(json.data.rating ?? null);
+        setEditProductId(json.data.productId ?? '');
+        setEditFeatured(Boolean(json.data.isFeatured));
+        setEditFeaturedOrder(
+          json.data.featuredOrder !== null && json.data.featuredOrder !== undefined
+            ? String(json.data.featuredOrder)
+            : ''
+        );
       } else {
         throw new Error(json.error || 'Failed to fetch review');
       }
@@ -42,6 +59,62 @@ export default function AdminReviewDetailPage({
   useEffect(() => {
     fetchDetail();
   }, [fetchDetail]);
+
+  useEffect(() => {
+    if (!data?.isManual) return;
+    fetch('/api/admin/products?limit=100')
+      .then((r) => r.json())
+      .then((json) => {
+        if (json.success && json.data?.products) {
+          setProducts(
+            json.data.products.map((p: { id: string; name: string }) => ({ id: p.id, name: p.name }))
+          );
+        }
+      })
+      .catch(() => {});
+  }, [data?.isManual]);
+
+  const handleSaveReviewSettings = async () => {
+    if (!data) return;
+    try {
+      setSavingEdits(true);
+      setEditMessage(null);
+
+      const parsedOrder = editFeaturedOrder.trim() ? Number(editFeaturedOrder.trim()) : null;
+      if (parsedOrder !== null && (!Number.isInteger(parsedOrder) || parsedOrder < 1)) {
+        alert('Homepage sort position must be a positive whole number.');
+        return;
+      }
+
+      const payload: Record<string, unknown> = {};
+      if (data.isManual) {
+        payload.rating = editRating;
+        payload.productId = editProductId || null;
+      }
+      if (data.status === 'approved') {
+        payload.isFeatured = editFeatured;
+        payload.featuredOrder = editFeatured ? parsedOrder : null;
+      }
+
+      const res = await fetch(`/api/admin/reviews/${reviewId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to save changes');
+      }
+
+      setEditMessage('Review settings saved.');
+      await fetchDetail();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : 'Error updating review');
+    } finally {
+      setSavingEdits(false);
+    }
+  };
 
   const handleModerate = async (action: 'approve' | 'reject') => {
     const actionLabel = action === 'approve' ? 'APPROVE' : 'REJECT';
@@ -103,7 +176,10 @@ export default function AdminReviewDetailPage({
     }
   };
 
-  const renderStars = (rating: number) => {
+  const renderStars = (rating: number | null) => {
+    if (rating === null || rating === undefined) {
+      return <span className="text-sm text-slate-400 italic">No star rating (written feedback only)</span>;
+    }
     return (
       <div className="flex items-center text-amber-400 text-lg">
         {'★'.repeat(rating)}
@@ -201,18 +277,31 @@ export default function AdminReviewDetailPage({
 
       {/* 2. Linked Commerce Metadata Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* Product Card */}
+        {/* Product / Scope Card */}
         <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-xs space-y-1 text-xs">
           <span className="text-slate-400 font-semibold uppercase text-[10px] tracking-wider block">
-            Reviewed Product
+            Review Scope
           </span>
-          <Link
-            href={`/admin/products/${data.productId}`}
-            className="font-bold text-slate-900 hover:text-rose-500 block text-sm"
-          >
-            {data.productName}
-          </Link>
-          <span className="text-[11px] text-slate-400 font-mono">ID: {data.productId.substring(0, 8)}</span>
+          {data.productId ? (
+            <>
+              <Link
+                href={`/admin/products/${data.productId}`}
+                className="font-bold text-slate-900 hover:text-rose-500 block text-sm"
+              >
+                {data.productName || 'Unknown Product'}
+              </Link>
+              <span className="text-[11px] text-slate-400 font-mono">
+                ID: {data.productId.substring(0, 8)}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold text-xs">
+                General Store Review
+              </span>
+              <span className="text-[11px] text-slate-400 block">Not tied to a specific product</span>
+            </>
+          )}
         </div>
 
         {/* Customer Card */}
@@ -325,6 +414,118 @@ export default function AdminReviewDetailPage({
             </div>
           )}
         </div>
+
+        {/* Manual Review Editing & Homepage Featuring */}
+        {(data.isManual || data.status === 'approved') && (
+          <div className="pt-6 border-t border-slate-100 space-y-4">
+            <h4 className="font-heading font-bold text-sm text-slate-900">
+              Review Settings &amp; Homepage Display
+            </h4>
+
+            {editMessage && (
+              <div className="p-3 bg-emerald-50 text-emerald-800 text-xs rounded-xl border border-emerald-200">
+                ✓ {editMessage}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {data.isManual && (
+                <>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-semibold text-slate-700">Star Rating</label>
+                      {editRating !== null && (
+                        <button
+                          type="button"
+                          onClick={() => setEditRating(null)}
+                          className="text-[11px] text-slate-500 hover:text-rose-600 cursor-pointer"
+                        >
+                          Clear rating
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1 text-xl">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setEditRating(star)}
+                          className={`cursor-pointer ${
+                            (editRating ?? 0) >= star ? 'text-amber-400' : 'text-slate-300'
+                          }`}
+                          aria-label={`${star} star`}
+                        >
+                          ★
+                        </button>
+                      ))}
+                      <span className="ml-2 text-xs text-slate-600">
+                        {editRating !== null ? `${editRating}/5` : 'No rating'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700 block">
+                      Linked Product (Optional)
+                    </label>
+                    <select
+                      value={editProductId}
+                      onChange={(e) => setEditProductId(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
+                    >
+                      <option value="">General Store Review (No specific product)</option>
+                      {products.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+
+              {data.status === 'approved' && (
+                <div className="sm:col-span-2 p-3.5 bg-slate-50 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={editFeatured}
+                      onChange={(e) => setEditFeatured(e.target.checked)}
+                      className="rounded border-slate-300 text-rose-600 focus:ring-rose-500"
+                    />
+                    <span>Feature on Homepage Testimonials</span>
+                  </label>
+
+                  {editFeatured && (
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs text-slate-600">Sort Position:</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={999}
+                        value={editFeaturedOrder}
+                        onChange={(e) => setEditFeaturedOrder(e.target.value)}
+                        placeholder="e.g. 1"
+                        className="w-24 px-2.5 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={handleSaveReviewSettings}
+                disabled={savingEdits}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {savingEdits ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Moderation Controls */}
         <div className="pt-6 border-t border-slate-100 space-y-4">
