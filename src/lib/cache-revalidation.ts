@@ -15,3 +15,17 @@ export function revalidateStorefrontCatalog(): void {
     // Safe no-op outside Next.js request context (e.g., unit tests or scripts)
   }
 }
+
+/**
+ * Revalidates cached homepage and gallery views after Colored by You moderation changes.
+ */
+export function revalidateStorefrontGallery(): void {
+  try {
+    revalidateTag('homepage-data');
+    revalidateTag('gallery');
+    revalidatePath('/');
+    revalidatePath('/gallery');
+  } catch {
+    // Safe no-op outside Next.js request context (e.g., unit tests or scripts)
+  }
+}

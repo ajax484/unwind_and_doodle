@@ -6,6 +6,7 @@ import {
   deleteGallerySubmission,
 } from '@/services/gallery.service';
 import { ModerateGallerySubmissionSchema } from '@/types/gallery';
+import { revalidateStorefrontGallery } from '@/lib/cache-revalidation';
 
 export async function PATCH(
   req: NextRequest,
@@ -35,6 +36,8 @@ export async function PATCH(
       note: parsed.data.note,
       actorId: adminContext.user.id,
     });
+
+    revalidateStorefrontGallery();
 
     return NextResponse.json({
       success: true,
@@ -70,6 +73,8 @@ export async function DELETE(
       submissionId: id,
       actorId: adminContext.user.id,
     });
+
+    revalidateStorefrontGallery();
 
     return NextResponse.json({
       success: true,

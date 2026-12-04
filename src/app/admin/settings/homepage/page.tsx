@@ -543,6 +543,69 @@ export default function AdminHomepageSettingsPage() {
             </div>
           )}
 
+          {activeSection === 'colored_by_you' && (
+            <div className="space-y-4">
+              <label className="block space-y-1">
+                <span className="text-xs font-bold text-slate-700">Eyebrow</span>
+                <input
+                  type="text"
+                  value={config.copy.colored_by_you.eyebrow}
+                  onChange={(e) => updateCopy('colored_by_you', 'eyebrow', e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-xs font-bold text-slate-700">Heading</span>
+                <input
+                  type="text"
+                  value={config.copy.colored_by_you.title}
+                  onChange={(e) => updateCopy('colored_by_you', 'title', e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                />
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-slate-700">Gallery CTA Label</span>
+                  <input
+                    type="text"
+                    value={config.copy.colored_by_you.ctaLabel}
+                    onChange={(e) => updateCopy('colored_by_you', 'ctaLabel', e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-slate-700">Gallery CTA Link</span>
+                  <input
+                    type="text"
+                    value={config.copy.colored_by_you.ctaHref}
+                    onChange={(e) => updateCopy('colored_by_you', 'ctaHref', e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </label>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-slate-700">Empty State Heading</span>
+                  <input
+                    type="text"
+                    value={config.copy.colored_by_you.emptyPromptTitle}
+                    onChange={(e) => updateCopy('colored_by_you', 'emptyPromptTitle', e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-bold text-slate-700">Empty State CTA Label</span>
+                  <input
+                    type="text"
+                    value={config.copy.colored_by_you.emptyCtaLabel}
+                    onChange={(e) => updateCopy('colored_by_you', 'emptyCtaLabel', e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+
           {activeSection === 'newsletter' && (
             <div className="space-y-4">
               <label className="block space-y-1">

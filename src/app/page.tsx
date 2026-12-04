@@ -2,6 +2,8 @@ import React from 'react';
 import { unstable_cache } from 'next/cache';
 import { getPublishedCatalog, CatalogProductItem } from '@/services/catalog.service';
 import { getStoreReviews } from '@/services/review.service';
+import { listPublicGallerySubmissions } from '@/services/gallery.service';
+import { GallerySubmissionItem } from '@/types/gallery';
 import { getHomepageSettings } from '@/services/homepage-settings.service';
 import { DEFAULT_HOMEPAGE_CONFIG, HomepageConfig, HomepageSectionKey } from '@/types/homepage-settings';
 import { getServiceSupabaseClient } from '@/lib/supabase/client';
@@ -11,6 +13,7 @@ import CustomKeepsakeSection from '@/components/home/CustomKeepsakeSection';
 import CategoryGrid, { DynamicCategory } from '@/components/home/CategoryGrid';
 import BrandPhilosophySection from '@/components/home/BrandPhilosophySection';
 import ReviewsSection, { RawReviewItem } from '@/components/home/ReviewsSection';
+import ColoredByYouSection from '@/components/home/ColoredByYouSection';
 import NewsletterSection from '@/components/home/NewsletterSection';
 
 export const revalidate = 60;
@@ -19,6 +22,7 @@ interface HomepageData {
   featuredProducts: CatalogProductItem[];
   categories: DynamicCategory[];
   reviews: RawReviewItem[];
+  gallerySubmissions: GallerySubmissionItem[];
   homepageConfig: HomepageConfig;
   productsError: string | null;
 }
@@ -32,6 +36,7 @@ const getHomepageData = unstable_cache(
       fallbackCatalogResult,
       categoriesResult,
       reviewsResult,
+      galleryResult,
       homepageSettingsResult,
     ] = await Promise.allSettled([
       getPublishedCatalog(supabase, { featuredOnly: true, sort: 'featured' }),
@@ -42,6 +47,7 @@ const getHomepageData = unstable_cache(
         .order('sort_order', { ascending: true })
         .order('name', { ascending: true }),
       getStoreReviews(supabase, 6),
+      listPublicGallerySubmissions(supabase, { limit: 8 }),
       getHomepageSettings(supabase),
     ]);
 
@@ -69,6 +75,11 @@ const getHomepageData = unstable_cache(
         ? reviewsResult.value
         : [];
 
+    const gallerySubmissions: GallerySubmissionItem[] =
+      galleryResult.status === 'fulfilled' && Array.isArray(galleryResult.value)
+        ? galleryResult.value
+        : [];
+
     const homepageConfig: HomepageConfig =
       homepageSettingsResult.status === 'fulfilled'
         ? homepageSettingsResult.value.config
@@ -78,12 +89,13 @@ const getHomepageData = unstable_cache(
       featuredProducts,
       categories,
       reviews,
+      gallerySubmissions,
       homepageConfig,
       productsError,
     };
   },
   ['homepage-data'],
-  { revalidate: 60, tags: ['homepage-data', 'catalog', 'categories'] }
+  { revalidate: 60, tags: ['homepage-data', 'catalog', 'categories', 'gallery'] }
 );
 
 export default async function HomePage() {
@@ -91,6 +103,7 @@ export default async function HomePage() {
     featuredProducts: [],
     categories: [],
     reviews: [],
+    gallerySubmissions: [],
     homepageConfig: DEFAULT_HOMEPAGE_CONFIG,
     productsError: null,
   };
@@ -135,6 +148,14 @@ export default async function HomePage() {
             key="reviews"
             initialReviews={data.reviews}
             copy={copy.reviews}
+          />
+        );
+      case 'colored_by_you':
+        return (
+          <ColoredByYouSection
+            key="colored_by_you"
+            submissions={data.gallerySubmissions}
+            copy={copy.colored_by_you}
           />
         );
       case 'newsletter':

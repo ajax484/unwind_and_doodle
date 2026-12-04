@@ -7,6 +7,7 @@ export const HOMEPAGE_SECTION_KEYS = [
   'custom_keepsake',
   'brand_philosophy',
   'reviews',
+  'colored_by_you',
   'newsletter',
 ] as const;
 
@@ -65,6 +66,24 @@ export const ReviewsCopySchema = z.object({
   title: z.string().trim().min(1).max(120),
 });
 
+export const ColoredByYouCopySchema = z.object({
+  eyebrow: z.string().trim().max(80),
+  title: z.string().trim().min(1).max(120),
+  ctaLabel: z.string().trim().min(1).max(80),
+  ctaHref: z.string().trim().min(1).max(200),
+  emptyPromptTitle: z.string().trim().min(1).max(120),
+  emptyCtaLabel: z.string().trim().min(1).max(80),
+});
+
+export const DEFAULT_COLORED_BY_YOU_COPY = {
+  eyebrow: 'Community Showcase',
+  title: 'Colored by You',
+  ctaLabel: 'View full gallery',
+  ctaHref: '/gallery',
+  emptyPromptTitle: 'Be the first to share your colored page',
+  emptyCtaLabel: 'Share Your Page',
+} as const;
+
 export const NewsletterCopySchema = z.object({
   eyebrow: z.string().trim().max(80),
   title: z.string().trim().min(1).max(120),
@@ -90,6 +109,7 @@ export const HomepageConfigSchema = z.object({
     custom_keepsake: CustomKeepsakeCopySchema,
     brand_philosophy: BrandPhilosophyCopySchema,
     reviews: ReviewsCopySchema,
+    colored_by_you: ColoredByYouCopySchema.default(DEFAULT_COLORED_BY_YOU_COPY),
     newsletter: NewsletterCopySchema,
   }),
 });
@@ -101,6 +121,7 @@ export type FeaturedProductsCopy = z.infer<typeof FeaturedProductsCopySchema>;
 export type CustomKeepsakeCopy = z.infer<typeof CustomKeepsakeCopySchema>;
 export type BrandPhilosophyCopy = z.infer<typeof BrandPhilosophyCopySchema>;
 export type ReviewsCopy = z.infer<typeof ReviewsCopySchema>;
+export type ColoredByYouCopy = z.infer<typeof ColoredByYouCopySchema>;
 export type NewsletterCopy = z.infer<typeof NewsletterCopySchema>;
 export type HomepageConfig = z.infer<typeof HomepageConfigSchema>;
 
@@ -117,6 +138,7 @@ export const HOMEPAGE_SECTION_LABELS: Record<HomepageSectionKey, { label: string
   custom_keepsake: { label: 'Custom Keepsake Books', icon: '🎨' },
   brand_philosophy: { label: 'Brand Philosophy', icon: '🌿' },
   reviews: { label: 'Customer Reviews', icon: '💬' },
+  colored_by_you: { label: 'Colored by You', icon: '🖍️' },
   newsletter: { label: 'Newsletter Signup', icon: '✉️' },
 };
 
@@ -128,6 +150,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
     { key: 'custom_keepsake', enabled: true },
     { key: 'brand_philosophy', enabled: true },
     { key: 'reviews', enabled: true },
+    { key: 'colored_by_you', enabled: true },
     { key: 'newsletter', enabled: true },
   ],
   copy: {
@@ -174,6 +197,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       eyebrow: 'Customer Reflections',
       title: 'What people are saying',
     },
+    colored_by_you: { ...DEFAULT_COLORED_BY_YOU_COPY },
     newsletter: {
       eyebrow: 'The Mindful Letter',
       title: 'Stay in the loop.',
@@ -199,8 +223,20 @@ export function normalizeHomepageConfig(raw: unknown): HomepageConfig {
     enabled: true,
   }));
 
+  const sections = [...parsed.data.sections];
+  for (const item of missing) {
+    if (item.key === 'colored_by_you') {
+      const reviewsIdx = sections.findIndex((s) => s.key === 'reviews');
+      if (reviewsIdx !== -1) {
+        sections.splice(reviewsIdx + 1, 0, item);
+        continue;
+      }
+    }
+    sections.push(item);
+  }
+
   return {
-    sections: [...parsed.data.sections, ...missing],
+    sections,
     copy: parsed.data.copy,
   };
 }
