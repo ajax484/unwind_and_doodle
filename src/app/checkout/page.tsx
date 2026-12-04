@@ -58,7 +58,7 @@ export default function CheckoutPage() {
   const [state, setState] = useState('');
   const [lga, setLga] = useState('');
   const [selectedLocationId, setSelectedLocationId] = useState('');
-  const [emailConsent, setEmailConsent] = useState(false);
+  const [emailConsent, setEmailConsent] = useState(true);
   const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [orderNotes, setOrderNotes] = useState('');
   const [discountCode, setDiscountCode] = useState('');
