@@ -1196,7 +1196,7 @@ export async function requestOrderReview(
 
   const effectiveCustomerName = customerName || 'Valued Customer';
   const effectiveOrderNumber = order.order_number;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://unwindanddoodle.ubah484.dev';
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://unwindanddoodle.com';
   const accessToken = generateOrderAccessToken(effectiveOrderNumber, customerEmail, 30);
   const reviewUrl = `${appUrl}/order/${effectiveOrderNumber}?token=${accessToken}`;
   const now = new Date().toISOString();

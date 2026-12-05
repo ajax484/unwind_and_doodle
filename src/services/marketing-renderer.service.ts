@@ -24,7 +24,7 @@ export function getBaseSiteUrl(): string {
   if (envUrl && typeof envUrl === 'string') {
     return envUrl.trim().replace(/\/+$/, '');
   }
-  return 'https://unwindanddoodle.ubah484.dev';
+  return 'https://unwindanddoodle.com';
 }
 
 /**
