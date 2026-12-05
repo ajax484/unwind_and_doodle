@@ -10,13 +10,68 @@ declare global {
   }
 }
 
-export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || '';
+export const META_PIXEL_ID = (process.env.NEXT_PUBLIC_META_PIXEL_ID || '').trim();
+
+type QueuedMetaCall = {
+  method: 'track' | 'trackCustom';
+  eventName: string;
+  params?: Record<string, unknown>;
+  eventId?: string;
+};
+
+const pendingMetaQueue: QueuedMetaCall[] = [];
+const MAX_PENDING_QUEUE_SIZE = 50;
 
 /**
  * Checks whether Meta Pixel is available and initialized on window.
  */
 export function isPixelAvailable(): boolean {
   return typeof window !== 'undefined' && typeof window.fbq === 'function';
+}
+
+function dispatchFbqCall(call: QueuedMetaCall): void {
+  if (call.eventId) {
+    window.fbq!(call.method, call.eventName, call.params || {}, { eventID: call.eventId });
+  } else if (call.params) {
+    window.fbq!(call.method, call.eventName, call.params);
+  } else {
+    window.fbq!(call.method, call.eventName);
+  }
+}
+
+/**
+ * Flushes any events queued before window.fbq finished initializing.
+ * Called by <MetaPixel /> once the init script is ready.
+ */
+export function flushQueuedMetaEvents(): void {
+  if (!isPixelAvailable() || pendingMetaQueue.length === 0) return;
+
+  const queued = pendingMetaQueue.splice(0, pendingMetaQueue.length);
+  for (const call of queued) {
+    try {
+      dispatchFbqCall(call);
+    } catch (err) {
+      console.warn(`[meta-pixel] Failed to flush queued event '${call.eventName}':`, err);
+    }
+  }
+}
+
+function enqueueOrTrack(call: QueuedMetaCall): void {
+  if (typeof window === 'undefined') return;
+
+  if (!isPixelAvailable()) {
+    if (META_PIXEL_ID && pendingMetaQueue.length < MAX_PENDING_QUEUE_SIZE) {
+      pendingMetaQueue.push(call);
+    }
+    return;
+  }
+
+  try {
+    dispatchFbqCall(call);
+  } catch (err) {
+    const label = call.method === 'trackCustom' ? 'custom event' : 'event';
+    console.warn(`[meta-pixel] Failed to track ${label} '${call.eventName}':`, err);
+  }
 }
 
 /**
@@ -27,19 +82,7 @@ export function trackMetaEvent(
   params?: Record<string, unknown>,
   eventId?: string
 ): void {
-  if (!isPixelAvailable()) return;
-
-  try {
-    if (eventId) {
-      window.fbq!('track', eventName, params || {}, { eventID: eventId });
-    } else if (params) {
-      window.fbq!('track', eventName, params);
-    } else {
-      window.fbq!('track', eventName);
-    }
-  } catch (err) {
-    console.warn(`[meta-pixel] Failed to track event '${eventName}':`, err);
-  }
+  enqueueOrTrack({ method: 'track', eventName, params, eventId });
 }
 
 /**
@@ -50,19 +93,7 @@ export function trackMetaCustomEvent(
   params?: Record<string, unknown>,
   eventId?: string
 ): void {
-  if (!isPixelAvailable()) return;
-
-  try {
-    if (eventId) {
-      window.fbq!('trackCustom', eventName, params || {}, { eventID: eventId });
-    } else if (params) {
-      window.fbq!('trackCustom', eventName, params);
-    } else {
-      window.fbq!('trackCustom', eventName);
-    }
-  } catch (err) {
-    console.warn(`[meta-pixel] Failed to track custom event '${eventName}':`, err);
-  }
+  enqueueOrTrack({ method: 'trackCustom', eventName, params, eventId });
 }
 
 /**

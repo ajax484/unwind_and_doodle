@@ -1,25 +1,42 @@
 'use client';
 
-import React, { useEffect, Suspense } from 'react';
+import React, { useEffect, useRef, Suspense } from 'react';
 import Script from 'next/script';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { trackPageView, META_PIXEL_ID } from '@/lib/meta-pixel';
+import { trackPageView, flushQueuedMetaEvents, META_PIXEL_ID } from '@/lib/meta-pixel';
 
 function MetaPixelPageViewTracker() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const lastTrackedUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (META_PIXEL_ID) {
-      trackPageView();
-    }
+    if (!META_PIXEL_ID) return;
+    if (pathname?.startsWith('/admin')) return;
+
+    const query = searchParams?.toString();
+    const urlKey = query ? `${pathname}?${query}` : pathname || '';
+
+    if (lastTrackedUrlRef.current === urlKey) return;
+    lastTrackedUrlRef.current = urlKey;
+
+    trackPageView();
   }, [pathname, searchParams]);
 
   return null;
 }
 
 export default function MetaPixel() {
-  if (!META_PIXEL_ID) {
+  const pathname = usePathname();
+
+  useEffect(() => {
+    flushQueuedMetaEvents();
+    const handleReady = () => flushQueuedMetaEvents();
+    window.addEventListener('meta-pixel-ready', handleReady);
+    return () => window.removeEventListener('meta-pixel-ready', handleReady);
+  }, []);
+
+  if (!META_PIXEL_ID || pathname?.startsWith('/admin')) {
     return null;
   }
 
@@ -27,7 +44,8 @@ export default function MetaPixel() {
     <>
       <Script
         id="meta-pixel-init"
-        strategy="lazyOnload"
+        strategy="afterInteractive"
+        onReady={flushQueuedMetaEvents}
         dangerouslySetInnerHTML={{
           __html: `
             !function(f,b,e,v,n,t,s)
@@ -40,6 +58,7 @@ export default function MetaPixel() {
             'https://connect.facebook.net/en_US/fbevents.js');
             fbq('set', 'autoConfig', false, '${META_PIXEL_ID}');
             fbq('init', '${META_PIXEL_ID}');
+            window.dispatchEvent(new Event('meta-pixel-ready'));
           `,
         }}
       />

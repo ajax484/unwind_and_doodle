@@ -177,8 +177,14 @@ export default function OrderStatusPage() {
         alreadyTracked = false;
       }
 
+      const isConfirmedPaidOrder =
+        json.data.payment?.status === 'successful' ||
+        json.data.status === 'confirmed' ||
+        json.data.status === 'shipped' ||
+        json.data.status === 'received';
+
       if (
-        (json.data.payment?.status === 'successful' || json.data.status !== 'created') &&
+        isConfirmedPaidOrder &&
         typeof window !== 'undefined' &&
         !alreadyTracked
       ) {
@@ -188,13 +194,20 @@ export default function OrderStatusPage() {
         } catch {
           // Non-blocking
         }
+        const totalItemQty =
+          json.data.items?.reduce(
+            (sum: number, item: { quantity?: number }) => sum + (item.quantity || 1),
+            0
+          ) || 1;
         trackPurchase(
           {
             value: json.data.totalAmount,
             currency: json.data.currency || 'NGN',
             order_id: json.data.orderNumber,
-            num_items: json.data.items?.length,
-            content_ids: json.data.items?.map((item: { id: string; slug: string }) => item.slug || item.id),
+            num_items: totalItemQty,
+            content_ids: json.data.items
+              ?.map((item: { productId?: string; id: string }) => item.productId || item.id)
+              .filter(Boolean),
           },
           json.data.orderNumber // Deduplication eventID
         );

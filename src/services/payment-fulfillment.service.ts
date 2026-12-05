@@ -343,16 +343,16 @@ export async function fulfillSuccessfulPayment(
     console.warn('[payment-fulfillment.automation_exit_warning]', exitErr);
   }
 
-  // 12. Dispatch Meta Conversions API Purchase event asynchronously
+  // 12. Dispatch Meta Conversions API Purchase event (awaited with 5s timeout so serverless runtimes don't drop it)
   try {
     const shippingAddr = (order.shipping_address as Record<string, unknown>) || {};
     const appBaseUrl = (
       process.env.NEXT_PUBLIC_APP_URL ||
       process.env.NEXT_PUBLIC_SITE_URL ||
-      'https://unwindanddoodle.ubah484.dev'
+      'https://www.unwindanddoodle.com'
     ).replace(/\/$/, '');
 
-    sendMetaConversionEvent({
+    const capiResult = await sendMetaConversionEvent({
       eventName: 'Purchase',
       eventId: order.order_number, // Matching deduplication event_id with client
       eventSourceUrl: `${appBaseUrl}/order/${encodeURIComponent(order.order_number)}`,
@@ -372,6 +372,7 @@ export async function fulfillSuccessfulPayment(
         currency: payment.currency || 'NGN',
         value: payment.amount,
         order_id: order.order_number,
+        content_type: 'product',
         num_items: items?.reduce((sum, item) => sum + (item.quantity || 1), 0) || 1,
         content_ids: items?.map((i) => i.product_id || i.id).filter(Boolean),
         contents: items?.map((i) => ({
@@ -381,11 +382,12 @@ export async function fulfillSuccessfulPayment(
           title: i.product_name,
         })),
       },
-    }).catch((err) => {
-      console.warn('[meta-conversions] CAPI purchase dispatch warning:', err);
     });
+    if (!capiResult.success) {
+      console.warn('[meta-conversions] CAPI purchase dispatch warning:', capiResult.error);
+    }
   } catch (capiErr) {
-    console.warn('[meta-conversions] Failed to construct CAPI payload:', capiErr);
+    console.warn('[meta-conversions] Failed to dispatch CAPI purchase event:', capiErr);
   }
 
   return {

@@ -14,6 +14,7 @@ import {
   trackInitiateCheckout,
   trackPurchase,
   isPixelAvailable,
+  flushQueuedMetaEvents,
 } from '@/lib/meta-pixel';
 
 describe('Meta Conversions API & Hashing Helpers', () => {
@@ -126,7 +127,7 @@ describe('Meta Conversions API & Hashing Helpers', () => {
       const callUrl = mockFetch.mock.calls[0][0];
       const callBody = JSON.parse(mockFetch.mock.calls[0][1].body);
 
-      expect(callUrl).toContain('/1234567890/events');
+      expect(callUrl).toContain('https://graph.facebook.com/v27.0/1234567890/events');
       expect(callUrl).toContain('access_token=test_token');
       expect(callBody.test_event_code).toBe('TEST12345');
       expect(callBody.data[0].event_name).toBe('Purchase');
@@ -240,5 +241,36 @@ describe('Meta Pixel Client Tracking Helpers', () => {
       },
       { eventID: 'ORD-101' }
     );
+  });
+
+  it('queues events fired before window.fbq loads and flushes them on ready', async () => {
+    vi.resetModules();
+    process.env.NEXT_PUBLIC_META_PIXEL_ID = '9876543210';
+    (global as unknown as { window: Record<string, unknown> }).window = {};
+
+    const pixelMod = await import('@/lib/meta-pixel');
+    expect(pixelMod.isPixelAvailable()).toBe(false);
+
+    pixelMod.trackPageView('pv_queued');
+    pixelMod.trackViewContent({ content_name: 'Queued Book', content_ids: ['p1'], value: 5000 });
+
+    const lateFbq = vi.fn();
+    (global as unknown as { window: Record<string, unknown> }).window.fbq = lateFbq;
+
+    pixelMod.flushQueuedMetaEvents();
+
+    expect(lateFbq).toHaveBeenCalledTimes(2);
+    expect(lateFbq).toHaveBeenNthCalledWith(1, 'track', 'PageView', {}, { eventID: 'pv_queued' });
+    expect(lateFbq).toHaveBeenNthCalledWith(2, 'track', 'ViewContent', {
+      content_name: 'Queued Book',
+      content_ids: ['p1'],
+      content_type: 'product',
+      value: 5000,
+      currency: 'NGN',
+    });
+
+    // Subsequent flush is a no-op
+    pixelMod.flushQueuedMetaEvents();
+    expect(lateFbq).toHaveBeenCalledTimes(2);
   });
 });

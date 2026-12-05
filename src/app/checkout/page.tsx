@@ -83,16 +83,25 @@ export default function CheckoutPage() {
           if (cartJson.data.sessionId) setClientCartSessionId(cartJson.data.sessionId);
           setCart(cartJson.data);
 
-          trackInitiateCheckout({
-            num_items: cartJson.data.itemCount || cartJson.data.items?.length,
-            value: cartJson.data.subtotal,
-            currency: 'NGN',
-            content_ids: cartJson.data.items?.map((item: CartItemDetail) => item.productId),
-          });
-          trackFunnelEvent('checkout_started', {
-            value: cartJson.data.subtotal,
-            metadata: { itemCount: cartJson.data.itemCount || cartJson.data.items?.length || 0 },
-          });
+          if (Array.isArray(cartJson.data.items) && cartJson.data.items.length > 0) {
+            const totalItems =
+              cartJson.data.totalItemCount ??
+              cartJson.data.itemCount ??
+              cartJson.data.items.reduce(
+                (sum: number, item: CartItemDetail) => sum + (item.quantity || 1),
+                0
+              );
+            trackInitiateCheckout({
+              num_items: totalItems,
+              value: cartJson.data.subtotal,
+              currency: 'NGN',
+              content_ids: cartJson.data.items.map((item: CartItemDetail) => item.productId),
+            });
+            trackFunnelEvent('checkout_started', {
+              value: cartJson.data.subtotal,
+              metadata: { itemCount: totalItems },
+            });
+          }
         }
 
         if (locRes.ok) {

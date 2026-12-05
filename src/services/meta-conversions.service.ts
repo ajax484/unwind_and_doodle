@@ -133,13 +133,18 @@ export function buildMetaUserData(input?: MetaUserDataInput): Record<string, unk
 export async function sendMetaConversionEvent(
   params: SendMetaEventParams
 ): Promise<MetaConversionResponse> {
-  const pixelId =
+  const pixelId = (
     process.env.META_PIXEL_ID ||
-    process.env.NEXT_PUBLIC_META_PIXEL_ID;
-  const accessToken =
+    process.env.NEXT_PUBLIC_META_PIXEL_ID ||
+    ''
+  ).trim();
+  const accessToken = (
     process.env.META_CONVERSIONS_API_ACCESS_TOKEN ||
-    process.env.FACEBOOK_CONVERSIONS_API_ACCESS_TOKEN;
-  const testEventCode = process.env.META_TEST_EVENT_CODE;
+    process.env.FACEBOOK_CONVERSIONS_API_ACCESS_TOKEN ||
+    ''
+  ).trim();
+  const testEventCode = (process.env.META_TEST_EVENT_CODE || '').trim();
+  const graphApiVersion = (process.env.META_GRAPH_API_VERSION || 'v27.0').trim();
 
   if (!pixelId || !accessToken) {
     return {
@@ -180,13 +185,16 @@ export async function sendMetaConversionEvent(
   }
 
   try {
-    const url = `https://graph.facebook.com/v19.0/${encodeURIComponent(pixelId)}/events?access_token=${encodeURIComponent(accessToken)}`;
+    const url = `https://graph.facebook.com/${encodeURIComponent(graphApiVersion)}/${encodeURIComponent(pixelId)}/events?access_token=${encodeURIComponent(accessToken)}`;
     const response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(requestBody),
+      signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(5000)
+        : undefined,
     });
 
     const json = await response.json();

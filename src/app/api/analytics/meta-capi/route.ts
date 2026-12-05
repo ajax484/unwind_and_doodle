@@ -1,13 +1,56 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { sendMetaConversionEvent, SendMetaEventParams } from '@/services/meta-conversions.service';
 
+const ALLOWED_CLIENT_EVENTS = new Set([
+  'PageView',
+  'ViewContent',
+  'AddToCart',
+  'InitiateCheckout',
+  'Search',
+  'Lead',
+  'CompleteRegistration',
+]);
+
+function isSameOriginRequest(req: NextRequest): boolean {
+  const host = req.headers.get('host');
+  if (!host) return false;
+
+  const origin = req.headers.get('origin');
+  const referer = req.headers.get('referer');
+
+  if (origin) {
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  }
+
+  if (referer) {
+    try {
+      return new URL(referer).host === host;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
 export async function POST(req: NextRequest) {
   try {
+    if (!isSameOriginRequest(req)) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden' },
+        { status: 403 }
+      );
+    }
+
     const body = (await req.json()) as Partial<SendMetaEventParams>;
 
-    if (!body.eventName) {
+    if (!body.eventName || !ALLOWED_CLIENT_EVENTS.has(body.eventName)) {
       return NextResponse.json(
-        { success: false, error: 'eventName is required' },
+        { success: false, error: 'Invalid or disallowed eventName' },
         { status: 400 }
       );
     }
@@ -39,7 +82,7 @@ export async function POST(req: NextRequest) {
       actionSource: body.actionSource || 'website',
     });
 
-    return NextResponse.json(result, { status: result.success ? 200 : 200 });
+    return NextResponse.json(result, { status: 200 });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Internal Server Error';
     return NextResponse.json({ success: false, error: message }, { status: 500 });
