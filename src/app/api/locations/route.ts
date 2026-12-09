@@ -42,7 +42,7 @@ export async function GET() {
         name: loc.name,
         state: loc.state,
         lga: loc.lga,
-        deliveryFee: rateInfo?.rate || 1500,
+        deliveryFee: rateInfo?.rate ?? 1500,
         estimatedDays: rateInfo?.estimatedDays || '2-4 business days',
       };
     });
