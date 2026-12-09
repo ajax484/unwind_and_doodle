@@ -116,7 +116,9 @@ export class PaystackPaymentProvider implements PaymentProvider {
         id: number;
         status: string;
         reference: string;
-        amount: number; // in kobo
+        amount: number; // in kobo (includes customer-borne fees if enabled)
+        requested_amount?: number; // in kobo (merchant requested amount before fees)
+        fees?: number; // in kobo
         currency: string;
         channel?: string;
         paid_at?: string;
@@ -139,11 +141,18 @@ export class PaystackPaymentProvider implements PaymentProvider {
         ? 'pending'
         : 'failed';
 
+    // When customer-borne fees are enabled on Paystack, data.amount includes fees
+    // while data.requested_amount holds the exact order amount we initialized.
+    const settledAmountKobo =
+      typeof data.requested_amount === 'number' && data.requested_amount > 0
+        ? data.requested_amount
+        : data.amount;
+
     return {
       status: normalizedStatus,
       reference: data.reference,
       providerReference: String(data.id),
-      amount: data.amount / 100, // convert kobo back to standard NGN
+      amount: settledAmountKobo / 100, // convert kobo back to standard NGN
       currency: data.currency,
       paidAt: data.paid_at,
       channel: data.channel,
