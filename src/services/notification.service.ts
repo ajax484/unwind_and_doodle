@@ -195,6 +195,30 @@ export async function dispatchTransactionalEmail(
     payload.replyTo
   );
 
+  const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
+  if (!isTestEnv && idempotencyKey && supabaseForSettings) {
+    try {
+      const { data: existingLog } = await (supabaseForSettings as any)
+        .from('email_delivery_logs')
+        .select('id, provider_message_id')
+        .eq('status', 'sent')
+        .contains('metadata', { idempotency_key: idempotencyKey })
+        .limit(1)
+        .maybeSingle();
+
+      if (existingLog) {
+        sentNotifications.add(idempotencyKey);
+        console.info(`[notification.db_idempotent_skip] key=${idempotencyKey}`);
+        return {
+          success: true,
+          messageId: existingLog.provider_message_id || `db_cached_${idempotencyKey}`,
+        };
+      }
+    } catch {
+      // Non-blocking: fall through to send if idempotency lookup fails
+    }
+  }
+
   try {
     const info = await transporter.sendMail({
       from: fromAddress,
@@ -215,7 +239,6 @@ export async function dispatchTransactionalEmail(
       sentNotifications.add(idempotencyKey);
     }
 
-    const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
     if (!isTestEnv && supabaseForSettings) {
       await recordEmailDeliveryLog(supabaseForSettings, {
         organizationId: orgId || null,
@@ -228,6 +251,7 @@ export async function dispatchTransactionalEmail(
         status: transportMode === 'json_fallback' ? 'simulated' : 'sent',
         providerMessageId: messageId,
         transportMode,
+        metadata: idempotencyKey ? { idempotency_key: idempotencyKey } : undefined,
       });
     }
 
@@ -236,7 +260,6 @@ export async function dispatchTransactionalEmail(
     const errorMsg = error?.message || 'Failed to dispatch email';
     console.error(`[notification.email_failed] to=${payload.to} template=${payload.template} error=${errorMsg}`);
 
-    const isTestEnv = process.env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
     if (!isTestEnv && supabaseForSettings) {
       await recordEmailDeliveryLog(supabaseForSettings, {
         organizationId: orgId || null,
@@ -249,6 +272,7 @@ export async function dispatchTransactionalEmail(
         status: 'failed',
         transportMode,
         errorMessage: errorMsg,
+        metadata: idempotencyKey ? { idempotency_key: idempotencyKey } : undefined,
       });
     }
 
