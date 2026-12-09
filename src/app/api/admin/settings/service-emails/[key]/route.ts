@@ -9,12 +9,14 @@ import {
   resetServiceEmailTemplate,
 } from '@/services/service-email.service';
 import { EmailNotificationTemplate } from '@/types/notification';
+import { V1CampaignBlock } from '@/types/marketing-builder';
 
 const UpdateTemplateSchema = z.object({
   subject: z.string().min(1, 'Subject is required').max(300, 'Subject is too long'),
   bodyHtml: z.string().min(1, 'HTML body is required'),
   bodyText: z.string().optional().nullable(),
   isActive: z.boolean().optional(),
+  blocks: z.array(z.record(z.string(), z.unknown())).optional(),
 });
 
 function isValidTemplateKey(key: string): key is EmailNotificationTemplate {
@@ -106,6 +108,7 @@ export async function PUT(
         bodyHtml: parsed.data.bodyHtml,
         bodyText: parsed.data.bodyText,
         isActive: parsed.data.isActive ?? true,
+        blocks: parsed.data.blocks as V1CampaignBlock[] | undefined,
       },
       adminContext.user.id
     );

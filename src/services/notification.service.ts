@@ -4,6 +4,7 @@ import { Database } from '../lib/supabase/types';
 import { registerDomainEventHandler } from './events.service';
 import { generateOrderAccessToken } from '../lib/order-token';
 import { getConfig } from '../lib/config';
+import { DEFAULT_ORGANIZATION_ID } from '../lib/constants';
 import { createInAppNotification } from './in-app-notification.service';
 import { getServiceSupabaseClient } from '../lib/supabase/client';
 import { formatPrice } from '../lib/format-utils';
@@ -297,7 +298,7 @@ export function initializeNotificationEventHandlers(): void {
     const orderSource = (payload.orderSource as string) || (payload.order_source as string) || 'online';
 
     // Enrich missing fields from Supabase if needed
-    if (!email || items.length === 0 || !total) {
+    if (!email || items.length === 0 || !total || !orgId) {
       try {
         const supabase = getServiceSupabaseClient();
         const orderIdToLookup = (payload.orderId as string) || (event.aggregateType === 'order' ? event.aggregateId : null);
@@ -438,6 +439,8 @@ export function initializeNotificationEventHandlers(): void {
       }
     }
 
+    const effectiveOrgId = orgId || DEFAULT_ORGANIZATION_ID;
+
     // Send customer confirmation email
     if (email) {
       const accessToken = generateOrderAccessToken(effectiveOrderNumber, email);
@@ -448,6 +451,7 @@ export function initializeNotificationEventHandlers(): void {
           to: email,
           subject: `Order Confirmed: #${effectiveOrderNumber} — Unwind and Doodle`,
           template: 'order_confirmation',
+          organizationId: effectiveOrgId,
           data: {
             orderNumber: effectiveOrderNumber,
             customerName: effectiveCustomerName,
@@ -494,13 +498,14 @@ export function initializeNotificationEventHandlers(): void {
       });
 
       // Dispatch admin new order alert email
-      const adminRecipients = await getAdminNotificationRecipients(supabase, orgId);
+      const adminRecipients = await getAdminNotificationRecipients(supabase, effectiveOrgId);
       for (const adminEmail of adminRecipients) {
         await dispatchTransactionalEmail(
           {
             to: adminEmail,
             subject: `🛒 New Order #${effectiveOrderNumber} (${total ? formatPrice(total) : 'Pending'}) — Unwind and Doodle Admin`,
             template: 'admin_new_order',
+            organizationId: effectiveOrgId,
             data: {
               orderNumber: effectiveOrderNumber,
               customerName: effectiveCustomerName,
@@ -529,6 +534,7 @@ export function initializeNotificationEventHandlers(): void {
     const payload = event.payload as Record<string, unknown>;
     const orderNumber = (payload.orderNumber as string) || event.aggregateId;
     const email = payload.email as string;
+    let orgId = (payload.organizationId as string) || (payload.organization_id as string);
 
     // Resolve customization summary so mixed/unfinished custom orders get clear split-shipment messaging
     let shippedCustMsg: { html: string; text: string; isPartialShipment: boolean } | null = null;
@@ -605,6 +611,7 @@ export function initializeNotificationEventHandlers(): void {
             ? `Partial Shipment: Order #${orderNumber} Update 🚚 — Unwind and Doodle`
             : `Your Order #${orderNumber} Has Shipped! 🚚 — Unwind and Doodle`,
           template: 'order_shipped',
+          organizationId: orgId || DEFAULT_ORGANIZATION_ID,
           data: {
             orderNumber,
             trackingUrl,
@@ -671,13 +678,15 @@ export function initializeNotificationEventHandlers(): void {
       }
 
       // Admin email alerts
-      const adminRecipients = await getAdminNotificationRecipients(supabase, orgId);
+      const effectiveCancelOrgId = orgId || DEFAULT_ORGANIZATION_ID;
+      const adminRecipients = await getAdminNotificationRecipients(supabase, effectiveCancelOrgId);
       for (const adminEmail of adminRecipients) {
         await dispatchTransactionalEmail(
           {
             to: adminEmail,
             subject: `⚠️ Order #${orderNumber} Cancelled — Unwind and Doodle Admin`,
             template: 'admin_order_cancelled',
+            organizationId: effectiveCancelOrgId,
             data: {
               orderNumber,
               note,
@@ -751,6 +760,7 @@ export function initializeNotificationEventHandlers(): void {
             to: customerEmail,
             subject: `Your Order #${orderNumber} Has Been Cancelled — Unwind and Doodle`,
             template: 'order_cancelled',
+            organizationId: effectiveCancelOrgId,
             data: {
               orderNumber,
               customerName: effectiveCustomerName,
@@ -981,13 +991,15 @@ export function initializeNotificationEventHandlers(): void {
         },
       });
 
-      const adminRecipients = await getAdminNotificationRecipients(supabase, payload.organizationId);
+      const stockOrgId = payload.organizationId || DEFAULT_ORGANIZATION_ID;
+      const adminRecipients = await getAdminNotificationRecipients(supabase, stockOrgId);
       for (const adminEmail of adminRecipients) {
         await dispatchTransactionalEmail(
           {
             to: adminEmail,
             subject: `${isOutOfStock ? '🚨 Out of Stock' : '⚠️ Low Stock Alert'}: ${productName} — Unwind and Doodle`,
             template: 'admin_low_stock',
+            organizationId: stockOrgId,
             data: {
               productId: payload.productId,
               productName,
